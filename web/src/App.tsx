@@ -317,60 +317,74 @@ export function App() {
         <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
           <For each={virt.getVirtualItems()}>
             {(vi) => {
-              const s = rows()[vi.index];
-              const dom = hostname(s.url);
-              const cat = domainCategory(dom);
+              // Read the row's data reactively: the virtualizer only recomputes
+              // getVirtualItems() on count/scroll changes, so on a same-length
+              // section switch <For> reuses this item and never re-runs. Binding
+              // through accessors keeps the cells live; Show guards the transient
+              // frame where a shrinking list leaves this index past the data.
+              const s = () => rows()[vi.index];
               return (
-                <div
-                  class="grid-cols row"
-                  role="option"
-                  aria-selected={vi.index === cursor()}
-                  classList={{ selected: vi.index === cursor() }}
-                  onClick={() => setCursor(vi.index)}
-                  style={{
-                    transform: `translateY(${vi.start}px)`,
-                    "--w": String(weight(s.score)),
+                <Show when={s()}>
+                  {(story) => {
+                    const dom = () => hostname(story().url);
+                    const cat = () => domainCategory(dom());
+                    return (
+                      <div
+                        class="grid-cols row"
+                        role="option"
+                        aria-selected={vi.index === cursor()}
+                        classList={{ selected: vi.index === cursor() }}
+                        onClick={() => setCursor(vi.index)}
+                        style={{
+                          transform: `translateY(${vi.start}px)`,
+                          "--w": String(weight(story().score)),
+                        }}
+                      >
+                        <span class="num rank">{vi.index + 1}</span>
+                        <span class="title-cell">
+                          <Show when={isNew(story().id)}>
+                            <span class="newdot" title="New since your last visit" />
+                          </Show>
+                          <a
+                            class="title"
+                            href={
+                              story().url ??
+                              `https://news.ycombinator.com/item?id=${story().id}`
+                            }
+                          >
+                            {story().title}
+                          </a>
+                        </span>
+                        <span class="num">{story().score}</span>
+                        <span class="num vel">{fmtVel(story().velocity)}</span>
+                        <button
+                          class="num cmt"
+                          title="Open discussion"
+                          onClick={() => setSelected(story())}
+                        >
+                          {story().descendants}
+                        </button>
+                        <span class="num ctv" title="Comments-to-points ratio">
+                          {fmtCtv(story().controversy)}
+                        </span>
+                        <span class="num muted">{age(story().time)}</span>
+                        <span class="domain muted" classList={{ [`cat-${cat()}`]: !!cat() }}>
+                          <Show when={dom()}>
+                            <img
+                              class="favicon"
+                              src={`/api/favicon/${dom()}`}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => (e.currentTarget.style.display = "none")}
+                            />
+                          </Show>
+                          {dom()}
+                        </span>
+                        <span class="by muted">{story().by}</span>
+                      </div>
+                    );
                   }}
-                >
-                  <span class="num rank">{vi.index + 1}</span>
-                  <span class="title-cell">
-                    <Show when={isNew(s.id)}>
-                      <span class="newdot" title="New since your last visit" />
-                    </Show>
-                    <a
-                      class="title"
-                      href={s.url ?? `https://news.ycombinator.com/item?id=${s.id}`}
-                    >
-                      {s.title}
-                    </a>
-                  </span>
-                  <span class="num">{s.score}</span>
-                  <span class="num vel">{fmtVel(s.velocity)}</span>
-                  <button
-                    class="num cmt"
-                    title="Open discussion"
-                    onClick={() => setSelected(s)}
-                  >
-                    {s.descendants}
-                  </button>
-                  <span class="num ctv" title="Comments-to-points ratio">
-                    {fmtCtv(s.controversy)}
-                  </span>
-                  <span class="num muted">{age(s.time)}</span>
-                  <span class="domain muted" classList={{ [`cat-${cat}`]: !!cat }}>
-                    <Show when={dom}>
-                      <img
-                        class="favicon"
-                        src={`/api/favicon/${dom}`}
-                        alt=""
-                        loading="lazy"
-                        onError={(e) => (e.currentTarget.style.display = "none")}
-                      />
-                    </Show>
-                    {dom}
-                  </span>
-                  <span class="by muted">{s.by}</span>
-                </div>
+                </Show>
               );
             }}
           </For>
