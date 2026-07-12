@@ -51,6 +51,16 @@
 .tab:hover {
   color: var(--fg);
 }
+/* Keyboard focus only (not mouse clicks): a tight underline-matching ring
+   instead of the browser's heavy default box. */
+.tab:focus-visible {
+  outline: 1px solid var(--link);
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+.tab:focus:not(:focus-visible) {
+  outline: none;
+}
 .tab.active {
   color: var(--fg);
   font-weight: 700;
@@ -69,12 +79,17 @@
   line-height: var(--row-h);
 }
 
-.head {
+.grid-cols.head {
   color: var(--muted);
   border-bottom: 1px solid var(--rule);
-  font-size: 11px;
+  /* Keep the row font-size: the ch-based columns resolve against it, so a
+     smaller header font would shrink every column and drift the labels off
+     their values. Uppercase + spacing still reads as a header. */
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  /* Match the width the scrollbar steals from the rows below, so header labels
+     sit over their values too. --sbw is measured in App.tsx. */
+  padding-right: calc(8px + var(--sbw, 0px));
 }
 
 .scroll {

@@ -160,6 +160,22 @@ export function App() {
     overscan: 12,
   });
 
+  // The rows scroll inside a container with a scrollbar; the header sits outside
+  // it. Reserve the scrollbar's width on the header (as --sbw) so the flexible
+  // title column matches and the fixed columns line up. Re-measured on load and
+  // resize; 0 for overlay scrollbars (which take no layout width).
+  const [sbw, setSbw] = createSignal(0);
+  const measureSbw = () =>
+    scrollRef && setSbw(scrollRef.offsetWidth - scrollRef.clientWidth);
+  createEffect(() => {
+    rows(); // re-measure once rows exist and the scrollbar appears
+    requestAnimationFrame(measureSbw);
+  });
+  onMount(() => {
+    window.addEventListener("resize", measureSbw);
+    onCleanup(() => window.removeEventListener("resize", measureSbw));
+  });
+
   const move = (delta: number) =>
     setCursor((c) => {
       const n = rows().length;
@@ -207,7 +223,7 @@ export function App() {
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (
-    <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
+    <main class="app" style={{ "--row-h": `${ROW_H}px`, "--sbw": `${sbw()}px` }}>
       <header class="topbar">
         <span class="brand">Dense HN</span>
         <nav class="tabs" role="tablist">
