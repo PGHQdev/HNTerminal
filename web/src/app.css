@@ -6,6 +6,8 @@
   --rule: #e2e2e2;
   --accent: 200 65% 45%; /* H S L, tinted per-row by --w */
   --link: #1155aa;
+  --cat-code: #6d3bef; /* domain-category tints, deepened for light bg */
+  --cat-blog: #157f45;
   font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
   font-size: 12px;
   color: var(--fg);
@@ -145,6 +147,22 @@
   font-weight: 700;
 }
 
+/* Title cell wraps the new-dot + link as one grid item; min-width:0 lets the
+   link's ellipsis kick in inside the flex row. */
+.title-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.newdot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--link);
+}
+
 .title {
   color: var(--fg);
   font-weight: 700;
@@ -162,6 +180,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Favicon sits inline before the domain; a failed load hides itself (App.tsx). */
+.favicon {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  object-fit: contain;
+}
+
+/* Domain category tint. Two-class specificity so it beats .muted.
+   cat-commercial stays muted (the neutral default) — tinting the majority
+   category would just be noise. */
+.domain.cat-code {
+  color: var(--cat-code);
+}
+.domain.cat-blog {
+  color: var(--cat-blog);
 }
 
 .msg {
@@ -297,6 +334,8 @@
     --muted: #8a8a8a;
     --rule: #2a2a2a;
     --link: #6fb3ff;
+    --cat-code: #a892ff; /* brightened for dark bg */
+    --cat-blog: #4fc98a;
     background: #131313;
   }
 }

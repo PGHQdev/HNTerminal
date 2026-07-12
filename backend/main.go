@@ -35,6 +35,7 @@ func main() {
 	r.Use(middleware.Logger)
 	r.Get("/api/section/{section}", sectionHandler(db, c))
 	r.Get("/api/item/{id}", itemHandler)
+	r.Get("/api/favicon/{domain}", faviconHandler(c))
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{

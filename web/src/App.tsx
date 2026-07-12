@@ -133,6 +133,41 @@ function weight(score: number): number {
   return Math.min(1, Math.log10(Math.max(1, score)) / 3);
 }
 
+// Domain category → a color class, so code / blog / commercial hosts read
+// apart at a glance. Client-side chrome; the server ships the raw domain.
+const BLOG_HOSTS = [
+  "substack.com",
+  "medium.com",
+  "wordpress.com",
+  "blogspot.com",
+  "dev.to",
+  "ghost.io",
+  "hashnode.dev",
+];
+function domainCategory(domain: string): string {
+  if (!domain) return "";
+  if (domain === "github.com" || domain === "gitlab.com" || domain.endsWith(".github.io"))
+    return "code";
+  if (domain.endsWith(".blog") || BLOG_HOSTS.some((h) => domain === h || domain.endsWith("." + h)))
+    return "blog";
+  return "commercial";
+}
+
+// New/unread, per device, no server state (localStorage only). HN item ids
+// increase monotonically, so "new since your last visit" == id above the
+// highest id seen last time — one integer, no growing set, no eviction.
+// ponytail: high-water-mark, not per-item read tracking; a story resurfacing
+// under an old id reads as not-new, which is correct — it isn't newly posted.
+const SEEN_KEY = "hnmax:seen-highwater";
+function loadHighwater(): number {
+  const v = Number(localStorage.getItem(SEEN_KEY));
+  return Number.isFinite(v) ? v : 0;
+}
+function persistHighwater(ids: number[]) {
+  const max = ids.reduce((m, id) => Math.max(m, id), loadHighwater());
+  localStorage.setItem(SEEN_KEY, String(max));
+}
+
 export function App() {
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
@@ -141,6 +176,17 @@ export function App() {
 
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
+
+  // Highest id seen before this session, fixed for the session so "new" markers
+  // stay stable across section switches. Each loaded list advances the stored
+  // water mark for next time. First-ever visit (0) marks nothing — no history
+  // to be new against.
+  const sessionHighwater = loadHighwater();
+  const isNew = (id: number) => sessionHighwater > 0 && id > sessionHighwater;
+  createEffect(() => {
+    const list = rows();
+    if (list.length) persistHighwater(list.map((s) => s.id));
+  });
 
   // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
   // since the list underneath changes.
@@ -272,6 +318,8 @@ export function App() {
           <For each={virt.getVirtualItems()}>
             {(vi) => {
               const s = rows()[vi.index];
+              const dom = hostname(s.url);
+              const cat = domainCategory(dom);
               return (
                 <div
                   class="grid-cols row"
@@ -285,12 +333,17 @@ export function App() {
                   }}
                 >
                   <span class="num rank">{vi.index + 1}</span>
-                  <a
-                    class="title"
-                    href={s.url ?? `https://news.ycombinator.com/item?id=${s.id}`}
-                  >
-                    {s.title}
-                  </a>
+                  <span class="title-cell">
+                    <Show when={isNew(s.id)}>
+                      <span class="newdot" title="New since your last visit" />
+                    </Show>
+                    <a
+                      class="title"
+                      href={s.url ?? `https://news.ycombinator.com/item?id=${s.id}`}
+                    >
+                      {s.title}
+                    </a>
+                  </span>
                   <span class="num">{s.score}</span>
                   <span class="num vel">{fmtVel(s.velocity)}</span>
                   <button
@@ -304,7 +357,18 @@ export function App() {
                     {fmtCtv(s.controversy)}
                   </span>
                   <span class="num muted">{age(s.time)}</span>
-                  <span class="domain muted">{hostname(s.url)}</span>
+                  <span class="domain muted" classList={{ [`cat-${cat}`]: !!cat }}>
+                    <Show when={dom}>
+                      <img
+                        class="favicon"
+                        src={`/api/favicon/${dom}`}
+                        alt=""
+                        loading="lazy"
+                        onError={(e) => (e.currentTarget.style.display = "none")}
+                      />
+                    </Show>
+                    {dom}
+                  </span>
                   <span class="by muted">{s.by}</span>
                 </div>
               );

@@ -8,11 +8,24 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// sectionTTL bounds how stale a served section payload can be. The polled
-// section (top) is overwritten every tick, so its cache is always tick-fresh;
-// this TTL is the real staleness bound for the read-through sections, which no
-// poller refreshes — their velocity/controversy freeze until the entry expires.
-const sectionTTL = 5 * time.Minute
+const (
+	// sectionTTL bounds how stale a served section payload can be. The polled
+	// section (top) is overwritten every tick, so its cache is always
+	// tick-fresh; this TTL is the real staleness bound for the read-through
+	// sections, which no poller refreshes — their velocity/controversy freeze
+	// until the entry expires.
+	sectionTTL = 5 * time.Minute
+
+	// faviconTTL is long: a site's favicon changes rarely, a stale one is only
+	// cosmetic, and each cached icon is sub-KB — so hold them for weeks and let
+	// LRU eviction, not the clock, reclaim the cold ones under memory pressure.
+	faviconTTL = 30 * 24 * time.Hour
+
+	// faviconMissTTL is short: a domain with no icon today may gain one, so we
+	// remember the miss only long enough to stop hammering the provider on every
+	// render — not so long that a new favicon stays hidden for a week.
+	faviconMissTTL = 6 * time.Hour
+)
 
 // cache is the ephemeral read cache (ADR-0004). It is never the source of
 // truth: every method treats an absent or unreachable Redis as a plain miss, so
@@ -37,26 +50,47 @@ func newCache(addr string) *cache {
 	return &cache{rdb: rdb}
 }
 
-func sectionKey(section string) string { return "list:" + section }
-
-// getSection returns the cached payload, or nil on miss / disabled cache /
-// Redis error — the caller reassembles from source on nil.
-func (c *cache) getSection(ctx context.Context, section string) []byte {
+// get returns a cached value, or nil on miss / disabled cache / Redis error —
+// the caller reassembles from source on nil. set is best-effort: a nil cache or
+// a write failure is ignored, since the value is already being served anyway.
+func (c *cache) get(ctx context.Context, key string) []byte {
 	if c == nil {
 		return nil
 	}
-	b, err := c.rdb.Get(ctx, sectionKey(section)).Bytes()
+	b, err := c.rdb.Get(ctx, key).Bytes()
 	if err != nil {
-		return nil // redis.Nil (miss) or any transport error — both mean "assemble"
+		return nil // redis.Nil (miss) or any transport error — both mean "reassemble"
 	}
 	return b
 }
 
-// setSection caches a payload under a short TTL. Best-effort: a nil cache or a
-// write failure is ignored, since the payload is already being served anyway.
-func (c *cache) setSection(ctx context.Context, section string, payload []byte) {
+func (c *cache) set(ctx context.Context, key string, val []byte, ttl time.Duration) {
 	if c == nil {
 		return
 	}
-	c.rdb.Set(ctx, sectionKey(section), payload, sectionTTL)
+	c.rdb.Set(ctx, key, val, ttl)
+}
+
+func sectionKey(section string) string { return "list:" + section }
+func faviconKey(domain string) string  { return "favicon:" + domain }
+
+func (c *cache) getSection(ctx context.Context, section string) []byte {
+	return c.get(ctx, sectionKey(section))
+}
+func (c *cache) setSection(ctx context.Context, section string, payload []byte) {
+	c.set(ctx, sectionKey(section), payload, sectionTTL)
+}
+
+func (c *cache) getFavicon(ctx context.Context, domain string) []byte {
+	return c.get(ctx, faviconKey(domain))
+}
+func (c *cache) setFavicon(ctx context.Context, domain string, icon []byte) {
+	c.set(ctx, faviconKey(domain), icon, faviconTTL)
+}
+
+// setFaviconMiss records "this domain has no icon" as an empty value under a
+// short TTL, so a subsequent getFavicon returns non-nil-but-empty (a known
+// miss) instead of nil (fetch again).
+func (c *cache) setFaviconMiss(ctx context.Context, domain string) {
+	c.set(ctx, faviconKey(domain), []byte{}, faviconMissTTL)
 }
