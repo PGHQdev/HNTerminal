@@ -11,8 +11,9 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-// frontPageDepth is how many items deep the assembled section goes.
-const frontPageDepth = 30
+// frontPageDepth is how many items deep the assembled section goes. Enough to
+// fill terminal-mode density; exact depth is tuned against poll volume in ticket 04.
+const frontPageDepth = 100
 
 func main() {
 	r := chi.NewRouter()

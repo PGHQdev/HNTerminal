@@ -1,0 +1,111 @@
+:root {
+  /* --row-h is injected from App.tsx (ROW_H) so JS and CSS stay in sync. */
+  --fg: #1a1a1a;
+  --muted: #6b6b6b;
+  --rule: #e2e2e2;
+  --accent: 200 65% 45%; /* H S L, tinted per-row by --w */
+  --link: #1155aa;
+  font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  padding: 4px 8px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Shared column template for header and every row — this is what keeps the
+   columns aligned once rows are absolutely positioned by the virtualizer. */
+.grid-cols {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 4ch 15ch 12ch;
+  gap: 8px;
+  align-items: center;
+  padding: 0 8px;
+  height: var(--row-h);
+  line-height: var(--row-h);
+}
+
+.head {
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.rows {
+  position: relative;
+  width: 100%;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--rule);
+  /* Heat tint: alpha scales with the score weight set inline as --w. */
+  background: hsl(var(--accent) / calc(var(--w) * 0.14));
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.title {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title:hover {
+  color: var(--link);
+}
+
+.domain,
+.by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg {
+  padding: 8px;
+  color: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e6e6;
+    --muted: #8a8a8a;
+    --rule: #2a2a2a;
+    --link: #6fb3ff;
+    background: #131313;
+  }
+}

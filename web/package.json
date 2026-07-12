@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tanstack/solid-virtual": "^3.13.32",
     "solid-js": "^1.9.3"
   },
   "devDependencies": {
