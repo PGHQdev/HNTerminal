@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log"
 	"time"
 )
@@ -11,8 +12,9 @@ import (
 // durable history in the system, and the basis for velocity (PRD §10).
 type poller struct {
 	db       *sql.DB
+	cache    *cache
 	interval time.Duration
-	list     string
+	sec      Section
 	depth    int
 }
 
@@ -32,7 +34,7 @@ func (p *poller) run(ctx context.Context) {
 
 func (p *poller) tick(ctx context.Context) {
 	now := time.Now().Unix()
-	stories, err := assembleSection(ctx, p.list, p.depth)
+	stories, err := assembleSection(ctx, p.sec.List, p.depth)
 	if err != nil {
 		log.Printf("poll: %v", err)
 		return
@@ -40,6 +42,13 @@ func (p *poller) tick(ctx context.Context) {
 	if err := recordStories(p.db, stories, now); err != nil {
 		log.Printf("poll record: %v", err)
 		return
+	}
+	// Refresh the cached payload from the stories we already fetched — velocity
+	// now reflects the snapshot just recorded, so the cache is as fresh as the
+	// data can be. No second upstream fetch.
+	enrichStories(p.db, stories, now)
+	if b, err := json.Marshal(stories); err == nil {
+		p.cache.setSection(ctx, p.sec.Key, b)
 	}
 	pruned, err := pruneSnapshots(p.db, now)
 	if err != nil {

@@ -1,2 +1,5 @@
 node_modules/
 web/dist/
+
+# compiled binary
+/backend/backend

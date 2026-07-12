@@ -4,11 +4,21 @@ services:
     environment:
       PORT: "8080"
       DB_PATH: /data/hnmax.db
+      REDIS_ADDR: redis:6379
       # Empty -> backend default (180s). Override at run time to tune / demo.
       POLL_INTERVAL_SECONDS: "${POLL_INTERVAL_SECONDS:-}"
     volumes:
       - hnmax-data:/data
+    depends_on:
+      - redis
     restart: unless-stopped # ponytail: mem_limit + per-app user land in ticket 10
+
+  redis:
+    image: redis:7-alpine
+    # Bounded memory with LRU eviction (ADR-0004); --save "" keeps it purely
+    # ephemeral — cache loss is harmless, nothing to persist.
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --save ""
+    restart: unless-stopped
 
   caddy:
     build:

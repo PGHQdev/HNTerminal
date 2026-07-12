@@ -25,12 +25,15 @@ func main() {
 	}
 	defer db.Close()
 
-	p := &poller{db: db, interval: pollInterval(), list: "topstories", depth: frontPageDepth}
+	c := newCache(os.Getenv("REDIS_ADDR"))
+
+	topSec, _ := sectionByKey("top")
+	p := &poller{db: db, cache: c, interval: pollInterval(), sec: topSec, depth: frontPageDepth}
 	go p.run(context.Background())
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
-	r.Get("/api/section/{section}", sectionHandler(db))
+	r.Get("/api/section/{section}", sectionHandler(db, c))
 	r.Get("/api/item/{id}", itemHandler)
 
 	addr := ":" + envOr("PORT", "8080")
@@ -43,31 +46,51 @@ func main() {
 	log.Fatal(srv.ListenAndServe())
 }
 
-func sectionHandler(db *sql.DB) http.HandlerFunc {
+func sectionHandler(db *sql.DB, c *cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		sec, ok := sectionByKey(chi.URLParam(req, "section"))
 		if !ok {
 			http.Error(w, "unknown section", http.StatusNotFound)
 			return
 		}
-		stories, err := assembleSection(req.Context(), sec.List, frontPageDepth)
+		w.Header().Set("Content-Type", "application/json")
+		if b := c.getSection(req.Context(), sec.Key); b != nil {
+			_, _ = w.Write(b) // cache hit: serve the assembled payload verbatim
+			return
+		}
+		payload, err := buildSection(req.Context(), db, sec, time.Now().Unix())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		now := time.Now().Unix()
-		for i := range stories {
-			stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
-			vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
-			if err != nil {
-				log.Printf("velocity %d: %v", stories[i].ID, err)
-				continue
-			}
-			stories[i].Velocity = vel
-			stories[i].Heat = heat
+		c.setSection(req.Context(), sec.Key, payload) // read-through fill
+		_, _ = w.Write(payload)
+	}
+}
+
+// buildSection assembles a section from source and attaches its read-time
+// signals, returning the JSON payload the API serves and the cache stores.
+func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]byte, error) {
+	stories, err := assembleSection(ctx, sec.List, frontPageDepth)
+	if err != nil {
+		return nil, err
+	}
+	enrichStories(db, stories, now)
+	return json.Marshal(stories)
+}
+
+// enrichStories attaches the read-time derived signals (velocity, heat,
+// controversy) to already-assembled stories, in place.
+func enrichStories(db *sql.DB, stories []Story, now int64) {
+	for i := range stories {
+		stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
+		vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
+		if err != nil {
+			log.Printf("velocity %d: %v", stories[i].ID, err)
+			continue
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(stories)
+		stories[i].Velocity = vel
+		stories[i].Heat = heat
 	}
 }
 
