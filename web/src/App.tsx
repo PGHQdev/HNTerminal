@@ -1,4 +1,12 @@
-import { createResource, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createResource,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  For,
+  Show,
+} from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import "./app.css";
 
@@ -14,6 +22,56 @@ type Story = {
   velocity: number;
   heat: number;
 };
+
+type Comment = {
+  id: number;
+  by: string;
+  text: string;
+  time: number;
+  children: Comment[];
+};
+
+type ItemDetail = {
+  id: number;
+  title: string;
+  url?: string;
+  points: number;
+  by: string;
+  author: { id: string; created: number; karma: number };
+  comments: Comment[];
+};
+
+async function fetchItem(id: number): Promise<ItemDetail> {
+  const res = await fetch(`/api/item/${id}`);
+  if (!res.ok) throw new Error(`item/${id}: ${res.status}`);
+  return res.json();
+}
+
+function fmtDate(unixSeconds: number): string {
+  return unixSeconds ? new Date(unixSeconds * 1000).toLocaleDateString() : "?";
+}
+
+// Tree-shape summary: total comments, max nesting depth, and widest branching
+// (the largest number of direct replies to any single node).
+function shape(comments: Comment[]): {
+  count: number;
+  depth: number;
+  branch: number;
+} {
+  let count = 0;
+  let depth = 0;
+  let branch = 0;
+  const walk = (nodes: Comment[], d: number) => {
+    branch = Math.max(branch, nodes.length);
+    for (const n of nodes) {
+      count++;
+      depth = Math.max(depth, d);
+      walk(n.children ?? [], d + 1);
+    }
+  };
+  walk(comments, 1);
+  return { count, depth, branch };
+}
 
 // Row height in px — single source for both the virtualizer's size estimate
 // and the CSS grid row height (injected as --row-h), so they can't desync.
@@ -68,6 +126,9 @@ export function App() {
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
   const rows = createMemo(() => stories() ?? []);
+
+  // The story whose discussion is open, or null for the grid.
+  const [selected, setSelected] = createSignal<Story | null>(null);
 
   let scrollRef: HTMLDivElement | undefined;
   const virt = createVirtualizer({
@@ -139,7 +200,13 @@ export function App() {
                   </a>
                   <span class="num">{s.score}</span>
                   <span class="num vel">{fmtVel(s.velocity)}</span>
-                  <span class="num">{s.descendants}</span>
+                  <button
+                    class="num cmt"
+                    title="Open discussion"
+                    onClick={() => setSelected(s)}
+                  >
+                    {s.descendants}
+                  </button>
                   <span class="num muted">{age(s.time)}</span>
                   <span class="domain muted">{hostname(s.url)}</span>
                   <span class="by muted">{s.by}</span>
@@ -149,6 +216,126 @@ export function App() {
           </For>
         </div>
       </div>
+
+      <Show when={selected()}>
+        {(s) => <Detail story={s()} onClose={() => setSelected(null)} />}
+      </Show>
     </main>
+  );
+}
+
+function Detail(props: { story: Story; onClose: () => void }) {
+  const [detail] = createResource(() => props.story.id, fetchItem);
+  const summary = () => shape(detail()?.comments ?? []);
+
+  let panelRef: HTMLDivElement | undefined;
+  const restoreTo = document.activeElement as HTMLElement | null;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") props.onClose();
+  };
+  onMount(() => {
+    window.addEventListener("keydown", onKey);
+    panelRef?.focus(); // move focus into the dialog
+  });
+  onCleanup(() => {
+    window.removeEventListener("keydown", onKey);
+    restoreTo?.focus?.(); // restore focus to the trigger on close
+  });
+
+  return (
+    <div class="overlay" onClick={props.onClose}>
+      <div
+        class="detail"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-title"
+        tabindex="-1"
+        ref={panelRef}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="dhead">
+          <a
+            id="detail-title"
+            class="dtitle"
+            href={
+              props.story.url ??
+              `https://news.ycombinator.com/item?id=${props.story.id}`
+            }
+          >
+            {props.story.title}
+          </a>
+          <button class="close" aria-label="Close" onClick={props.onClose}>
+            ×
+          </button>
+        </div>
+
+        <Show when={detail()}>
+          {(d) => (
+            <>
+              <div class="dmeta muted">
+                {d().points} points · by {d().by} (karma {d().author.karma},
+                since {fmtDate(d().author.created)}) · {summary().count} comments
+                · depth {summary().depth} · branch {summary().branch}
+              </div>
+              <div class="thread">
+                <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
+              </div>
+            </>
+          )}
+        </Show>
+        <Show when={detail.loading}>
+          <p class="msg">Loading comments…</p>
+        </Show>
+        <Show when={detail.error}>
+          <p class="msg">Failed: {String(detail.error)}</p>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+function CommentNode(props: { c: Comment }) {
+  const [collapsed, setCollapsed] = createSignal(false);
+  const kids = () => props.c.children ?? [];
+  const hidden = () => shape([props.c]).count - 1;
+
+  return (
+    <div class="comment">
+      <div class="chead">
+        <button
+          class="toggle"
+          aria-expanded={collapsed() ? "false" : "true"}
+          onClick={() => setCollapsed(!collapsed())}
+        >
+          {collapsed() ? "+" : "−"}
+        </button>
+        <span class="cby">{props.c.by}</span>
+        <span class="cage muted">{age(props.c.time)}</span>
+        <Show when={collapsed() && kids().length > 0}>
+          <span class="muted"> ({hidden()} hidden)</span>
+        </Show>
+      </div>
+      <Show when={!collapsed()}>
+        {/* text is HN-sanitized HTML (a/i/pre/code/p only), rendered as-is like
+            every HN client. ponytail: add a client sanitizer only if we ever
+            render HTML from a source that isn't HN's server-sanitized output. */}
+        <div
+          class="ctext"
+          ref={(el) => {
+            el.innerHTML = props.c.text;
+            // Harden user-content links: no reverse-tabnabbing, open away from the reader.
+            el.querySelectorAll("a").forEach((a) => {
+              a.setAttribute("rel", "noopener noreferrer");
+              a.setAttribute("target", "_blank");
+            });
+          }}
+        />
+        <Show when={kids().length > 0}>
+          <div class="ckids">
+            <For each={kids()}>{(k) => <CommentNode c={k} />}</For>
+          </div>
+        </Show>
+      </Show>
+    </div>
   );
 }

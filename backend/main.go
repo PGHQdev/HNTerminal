@@ -31,6 +31,7 @@ func main() {
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 	r.Get("/api/section/{section}", sectionHandler(db))
+	r.Get("/api/item/{id}", itemHandler)
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{
