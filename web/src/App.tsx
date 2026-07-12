@@ -2,12 +2,14 @@ import {
   createResource,
   createMemo,
   createSignal,
+  createEffect,
   onCleanup,
   onMount,
   For,
   Show,
 } from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
+import { Dialog } from "@kobalte/core/dialog";
 import "./app.css";
 
 type Story = {
@@ -140,6 +142,14 @@ export function App() {
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
 
+  // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
+  // since the list underneath changes.
+  const [cursor, setCursor] = createSignal(0);
+  createEffect(() => {
+    section();
+    setCursor(0);
+  });
+
   let scrollRef: HTMLDivElement | undefined;
   const virt = createVirtualizer({
     get count() {
@@ -149,6 +159,52 @@ export function App() {
     estimateSize: () => ROW_H,
     overscan: 12,
   });
+
+  const move = (delta: number) =>
+    setCursor((c) => {
+      const n = rows().length;
+      if (n === 0) return 0;
+      const next = Math.max(0, Math.min(n - 1, c + delta));
+      virt.scrollToIndex(next); // keep the cursor row on-screen
+      return next;
+    });
+  const jumpSection = (delta: number) => {
+    const i = SECTIONS.findIndex((s) => s.key === section());
+    setSection(SECTIONS[(i + delta + SECTIONS.length) % SECTIONS.length].key);
+  };
+
+  // Grid-level shortcuts. Inert while the discussion is open — Kobalte's Dialog
+  // owns the keyboard then (focus trap + Escape); `c` is Detail's own listener.
+  const onKey = (e: KeyboardEvent) => {
+    if (selected()) return;
+    switch (e.key) {
+      case "j":
+        move(1);
+        break;
+      case "k":
+        move(-1);
+        break;
+      case "o": {
+        const s = rows()[cursor()];
+        if (s) setSelected(s);
+        break;
+      }
+      case "[":
+        jumpSection(-1);
+        break;
+      case "]":
+        jumpSection(1);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+  onMount(() => {
+    window.addEventListener("keydown", onKey);
+    scrollRef?.focus(); // give the grid a focus home so shortcuts read as "here"
+  });
+  onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
@@ -189,7 +245,13 @@ export function App() {
         <p class="msg">Loading…</p>
       </Show>
 
-      <div ref={scrollRef} class="scroll">
+      <div
+        ref={scrollRef}
+        class="scroll"
+        tabindex="0"
+        role="listbox"
+        aria-label="Stories — j/k to move, o to open, [ ] to switch section"
+      >
         <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
           <For each={virt.getVirtualItems()}>
             {(vi) => {
@@ -197,6 +259,10 @@ export function App() {
               return (
                 <div
                   class="grid-cols row"
+                  role="option"
+                  aria-selected={vi.index === cursor()}
+                  classList={{ selected: vi.index === cursor() }}
+                  onClick={() => setCursor(vi.index)}
                   style={{
                     transform: `translateY(${vi.start}px)`,
                     "--w": String(weight(s.score)),
@@ -232,7 +298,15 @@ export function App() {
       </div>
 
       <Show when={selected()}>
-        {(s) => <Detail story={s()} onClose={() => setSelected(null)} />}
+        {(s) => (
+          <Detail
+            story={s()}
+            onClose={() => {
+              setSelected(null);
+              scrollRef?.focus(); // land back on the grid, not the body
+            }}
+          />
+        )}
       </Show>
     </main>
   );
@@ -242,74 +316,77 @@ function Detail(props: { story: Story; onClose: () => void }) {
   const [detail] = createResource(() => props.story.id, fetchItem);
   const summary = () => shape(detail()?.comments ?? []);
 
-  let panelRef: HTMLDivElement | undefined;
-  const restoreTo = document.activeElement as HTMLElement | null;
+  // `c` collapses/expands the thread focus is inside; when focus hasn't reached
+  // a comment yet (dialog just opened) it falls back to the first thread, so the
+  // key always does something. It drives CommentNode by clicking its toggle —
+  // the same action a mouse takes — rather than lifting collapse into shared
+  // state, which isn't worth the machinery for one shortcut.
+  // ponytail: couples to CommentNode's .comment/.toggle classes (same file); if
+  // those are renamed, update here too — lift collapse to a store if a third
+  // caller ever needs it.
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") props.onClose();
+    if (e.key !== "c") return;
+    const scope =
+      (document.activeElement as HTMLElement | null)?.closest(".comment") ??
+      document.querySelector(".thread");
+    (scope?.querySelector(".toggle") as HTMLElement | null)?.click();
+    e.preventDefault();
   };
-  onMount(() => {
-    window.addEventListener("keydown", onKey);
-    panelRef?.focus(); // move focus into the dialog
-  });
-  onCleanup(() => {
-    window.removeEventListener("keydown", onKey);
-    restoreTo?.focus?.(); // restore focus to the trigger on close
-  });
+  onMount(() => window.addEventListener("keydown", onKey));
+  onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (
-    <div class="overlay" onClick={props.onClose}>
-      <div
-        class="detail"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="detail-title"
-        tabindex="-1"
-        ref={panelRef}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div class="dhead">
-          <a
-            id="detail-title"
-            class="dtitle"
-            href={
-              props.story.url ??
-              `https://news.ycombinator.com/item?id=${props.story.id}`
-            }
-          >
-            {props.story.title}
-          </a>
-          <button class="close" aria-label="Close" onClick={props.onClose}>
-            ×
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="overlay" />
+        <div class="overlay-positioner">
+          <Dialog.Content class="detail" aria-modal="true">
+            <div class="dhead">
+              <Dialog.Title
+                as="a"
+                class="dtitle"
+                href={
+                  props.story.url ??
+                  `https://news.ycombinator.com/item?id=${props.story.id}`
+                }
+              >
+                {props.story.title}
+              </Dialog.Title>
+              <Dialog.CloseButton class="close" aria-label="Close">
+                ×
+              </Dialog.CloseButton>
+            </div>
 
-        <Show when={detail()}>
-          {(d) => (
-            <>
-              <div class="dmeta muted">
-                {d().points} points · by {d().by} (karma {d().author.karma},
-                since {fmtDate(d().author.created)}) · {summary().count} comments
-                · depth {summary().depth} · branch {summary().branch}
-                <Show when={d().controversy >= 1}>
-                  <span class="ctv">
-                    {" "}· controversy {d().controversy.toFixed(1)}×
-                  </span>
-                </Show>
-              </div>
-              <div class="thread">
-                <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
-              </div>
-            </>
-          )}
-        </Show>
-        <Show when={detail.loading}>
-          <p class="msg">Loading comments…</p>
-        </Show>
-        <Show when={detail.error}>
-          <p class="msg">Failed: {String(detail.error)}</p>
-        </Show>
-      </div>
-    </div>
+            <Show when={detail()}>
+              {(d) => (
+                <>
+                  <div class="dmeta muted">
+                    {d().points} points · by {d().by} (karma {d().author.karma},
+                    since {fmtDate(d().author.created)}) · {summary().count}{" "}
+                    comments · depth {summary().depth} · branch{" "}
+                    {summary().branch}
+                    <Show when={d().controversy >= 1}>
+                      <span class="ctv">
+                        {" "}· controversy {d().controversy.toFixed(1)}×
+                      </span>
+                    </Show>
+                  </div>
+                  <div class="thread">
+                    <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
+                  </div>
+                </>
+              )}
+            </Show>
+            <Show when={detail.loading}>
+              <p class="msg">Loading comments…</p>
+            </Show>
+            <Show when={detail.error}>
+              <p class="msg">Failed: {String(detail.error)}</p>
+            </Show>
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog>
   );
 }
 

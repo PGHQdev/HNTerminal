@@ -97,6 +97,19 @@
   background: hsl(var(--accent) / calc(var(--w) * 0.14));
 }
 
+/* Keyboard cursor: a left bar + stronger tint mark the j/k selection. This is
+   the grid's focus indicator (the scroll container holds DOM focus). */
+.row.selected {
+  background: hsl(var(--accent) / 0.22);
+  box-shadow: inset 3px 0 0 var(--link);
+}
+
+/* The grid owns keyboard focus but shows it through the selected row, not a
+   ring on the scroll box. */
+.scroll:focus {
+  outline: none;
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -153,11 +166,17 @@
   text-decoration: underline;
 }
 
-/* Detail overlay */
+/* Detail overlay — Kobalte Dialog is headless, so these are our own classes:
+   .overlay is the backdrop, .overlay-positioner centers the content panel. */
 .overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.4);
+}
+
+.overlay-positioner {
+  position: fixed;
+  inset: 0;
   display: flex;
   justify-content: center;
   align-items: flex-start;
