@@ -30,7 +30,7 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
-	r.Get("/api/section/top", sectionHandler(db))
+	r.Get("/api/section/{section}", sectionHandler(db))
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{
@@ -44,7 +44,12 @@ func main() {
 
 func sectionHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		stories, err := assembleSection(req.Context(), "topstories", frontPageDepth)
+		sec, ok := sectionByKey(chi.URLParam(req, "section"))
+		if !ok {
+			http.Error(w, "unknown section", http.StatusNotFound)
+			return
+		}
+		stories, err := assembleSection(req.Context(), sec.List, frontPageDepth)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return

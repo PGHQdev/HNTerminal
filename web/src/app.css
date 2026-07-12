@@ -22,9 +22,38 @@
 }
 
 .topbar {
-  padding: 4px 8px;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--rule);
+}
+
+.brand {
+  font-weight: 700;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tab {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--fg);
+}
+.tab.active {
+  color: var(--fg);
+  font-weight: 700;
+  border-bottom-color: var(--link);
 }
 
 /* Shared column template for header and every row — this is what keeps the

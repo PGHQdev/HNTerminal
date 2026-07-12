@@ -1,4 +1,4 @@
-import { createResource, createMemo, For, Show } from "solid-js";
+import { createResource, createMemo, createSignal, For, Show } from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import "./app.css";
 
@@ -19,9 +19,20 @@ type Story = {
 // and the CSS grid row height (injected as --row-h), so they can't desync.
 const ROW_H = 22;
 
-async function fetchTop(): Promise<Story[]> {
-  const res = await fetch("/api/section/top");
-  if (!res.ok) throw new Error(`section/top: ${res.status}`);
+// Fixed enumeration — mirrors the backend section table (a small stable set,
+// not worth an endpoint just to fetch six constants).
+const SECTIONS = [
+  { key: "top", label: "Top" },
+  { key: "new", label: "New" },
+  { key: "best", label: "Best" },
+  { key: "ask", label: "Ask" },
+  { key: "show", label: "Show" },
+  { key: "jobs", label: "Jobs" },
+];
+
+async function fetchSection(key: string): Promise<Story[]> {
+  const res = await fetch(`/api/section/${key}`);
+  if (!res.ok) throw new Error(`section/${key}: ${res.status}`);
   return res.json();
 }
 
@@ -53,7 +64,9 @@ function weight(score: number): number {
 }
 
 export function App() {
-  const [stories] = createResource(fetchTop);
+  // Section is in-memory state, not a route — switching refetches, no navigation.
+  const [section, setSection] = createSignal("top");
+  const [stories] = createResource(section, fetchSection);
   const rows = createMemo(() => stories() ?? []);
 
   let scrollRef: HTMLDivElement | undefined;
@@ -68,7 +81,24 @@ export function App() {
 
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
-      <header class="topbar">Dense HN Reader — Top</header>
+      <header class="topbar">
+        <span class="brand">Dense HN</span>
+        <nav class="tabs" role="tablist">
+          <For each={SECTIONS}>
+            {(s) => (
+              <button
+                class="tab"
+                role="tab"
+                aria-selected={section() === s.key ? "true" : "false"}
+                classList={{ active: section() === s.key }}
+                onClick={() => setSection(s.key)}
+              >
+                {s.label}
+              </button>
+            )}
+          </For>
+        </nav>
+      </header>
       <div class="grid-cols head">
         <span class="num">#</span>
         <span>title</span>
