@@ -36,6 +36,21 @@ type Story struct {
 	// Derived at read time from snapshots (not from Firebase), zero until history exists.
 	Velocity float64 `json:"velocity"`
 	Heat     float64 `json:"heat"`
+
+	// Controversy: comments-to-points ratio, derived synchronously from the two
+	// fields above. Needs no history — set on every response.
+	Controversy float64 `json:"controversy"`
+}
+
+// controversy is the no-model controversy signal (PRD §7.2): the
+// comments-to-points ratio. A value above 1 means comments exceed points —
+// HN's own flame-war rule of thumb. score is clamped to 1 so a brand-new
+// story (0 points) doesn't divide by zero.
+func controversy(score, descendants int) float64 {
+	if score < 1 {
+		score = 1
+	}
+	return float64(descendants) / float64(score)
 }
 
 // hostname extracts the bare host (sans leading www.) for the domain column.

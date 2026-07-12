@@ -21,6 +21,7 @@ type Story = {
   type: string;
   velocity: number;
   heat: number;
+  controversy: number;
 };
 
 type Comment = {
@@ -39,6 +40,7 @@ type ItemDetail = {
   by: string;
   author: { id: string; created: number; karma: number };
   comments: Comment[];
+  controversy: number;
 };
 
 async function fetchItem(id: number): Promise<ItemDetail> {
@@ -108,6 +110,14 @@ function fmtVel(v: number): string {
   return v >= 0.5 ? `${Math.round(v)}▲` : "";
 }
 
+// Controversy (comments-to-points ratio), shown only past the flame-war
+// threshold: a ratio of 1 means comments equal points, above it comments win.
+// The detail view's controversy is richer — the backend folds reply-chain depth
+// in there, where it walks the tree — so the same story can read higher open.
+function fmtCtv(c: number): string {
+  return c >= 1 ? c.toFixed(1) : "";
+}
+
 function age(unixSeconds: number): string {
   const s = Math.max(0, Date.now() / 1000 - unixSeconds);
   if (s < 3600) return `${Math.floor(s / 60)}m`;
@@ -166,6 +176,7 @@ export function App() {
         <span class="num">pts</span>
         <span class="num">vel</span>
         <span class="num">cmt</span>
+        <span class="num">ctv</span>
         <span class="num">age</span>
         <span>domain</span>
         <span>by</span>
@@ -207,6 +218,9 @@ export function App() {
                   >
                     {s.descendants}
                   </button>
+                  <span class="num ctv" title="Comments-to-points ratio">
+                    {fmtCtv(s.controversy)}
+                  </span>
                   <span class="num muted">{age(s.time)}</span>
                   <span class="domain muted">{hostname(s.url)}</span>
                   <span class="by muted">{s.by}</span>
@@ -276,6 +290,11 @@ function Detail(props: { story: Story; onClose: () => void }) {
                 {d().points} points · by {d().by} (karma {d().author.karma},
                 since {fmtDate(d().author.created)}) · {summary().count} comments
                 · depth {summary().depth} · branch {summary().branch}
+                <Show when={d().controversy >= 1}>
+                  <span class="ctv">
+                    {" "}· controversy {d().controversy.toFixed(1)}×
+                  </span>
+                </Show>
               </div>
               <div class="thread">
                 <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>

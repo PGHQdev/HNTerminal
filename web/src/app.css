@@ -61,7 +61,7 @@
    columns aligned once rows are absolutely positioned by the virtualizer. */
 .grid-cols {
   display: grid;
-  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 4ch 15ch 12ch;
+  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 5ch 4ch 15ch 12ch;
   gap: 8px;
   align-items: center;
   padding: 0 8px;
@@ -109,6 +109,12 @@
 /* Velocity: warm accent so upward movement reads at a glance. */
 .vel {
   color: #c0562a;
+}
+
+/* Controversy: hot red, a step past velocity's warmth — a flame-war alert. */
+.ctv {
+  color: #cc2f2f;
+  font-weight: 700;
 }
 
 .title {

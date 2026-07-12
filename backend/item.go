@@ -48,6 +48,33 @@ type ItemDetail struct {
 	By       string      `json:"by"`
 	Author   AuthorStats `json:"author"`
 	Comments []*Comment  `json:"comments"`
+
+	// Controversy here is richer than the grid's: it's the comments-to-points
+	// ratio plus the reply-chain-depth nudge, which the grid can't compute
+	// because only this endpoint walks the tree ("the server thinks").
+	Controversy float64 `json:"controversy"`
+}
+
+// treeStats walks the assembled comment tree once for its total node count and
+// deepest reply chain — the two figures the detail-view controversy needs.
+func treeStats(comments []*Comment) (count, depth int) {
+	for _, c := range comments {
+		n, d := treeStats(c.Children)
+		count += 1 + n
+		if d+1 > depth {
+			depth = d + 1
+		}
+	}
+	return count, depth
+}
+
+// detailControversy is the full controversy signal (PRD §7.2): the
+// comments-to-points ratio, nudged up by a long reply chain — a deep
+// back-and-forth reads as more contested than a flat pile at the same ratio.
+// ponytail: depth only; two-participant back-and-forth detection deferred until
+// the depth nudge visibly under-reads real flame wars.
+func detailControversy(points, count, depth int) float64 {
+	return controversy(points, count) + float64(max(0, depth-6))*0.1
 }
 
 func fetchAlgoliaItem(ctx context.Context, id int) (*algoliaItem, error) {
@@ -101,9 +128,12 @@ func itemHandler(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		log.Printf("user %s: %v", it.Author, err)
 	}
+	comments := toComments(it.Children)
+	count, depth := treeStats(comments)
 	detail := ItemDetail{
 		ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points,
-		By: it.Author, Author: author, Comments: toComments(it.Children),
+		By: it.Author, Author: author, Comments: comments,
+		Controversy: detailControversy(it.Points, count, depth),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(detail)

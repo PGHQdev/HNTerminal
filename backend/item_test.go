@@ -2,6 +2,25 @@ package main
 
 import "testing"
 
+func TestDetailControversy(t *testing.T) {
+	// A shallow tree: 3 nodes, depth 2, no depth nudge (depth <= 6).
+	shallow := []*Comment{
+		{ID: 1, Children: []*Comment{{ID: 2}, {ID: 3}}},
+	}
+	if c, d := treeStats(shallow); c != 3 || d != 2 {
+		t.Fatalf("treeStats(shallow) = (%d,%d), want (3,2)", c, d)
+	}
+	// 50 points, 3 comments, no nudge: pure ratio 3/50 = 0.06.
+	if got := detailControversy(50, 3, 2); got != 0.06 {
+		t.Errorf("shallow controversy = %v, want 0.06", got)
+	}
+	// Deep chain lifts controversy above the bare ratio. 30 pts, 90 comments
+	// (ratio 3.0), depth 9: nudge = (9-6)*0.1 = 0.3, total 3.3.
+	if got := detailControversy(30, 90, 9); got != 3.3 {
+		t.Errorf("deep controversy = %v, want 3.3 (ratio 3.0 + depth nudge 0.3)", got)
+	}
+}
+
 func TestToCommentsLiftsDeletedNodes(t *testing.T) {
 	// A deleted node (no author/text) with a live child: the node is dropped,
 	// its child lifted to take its place so the thread isn't severed.

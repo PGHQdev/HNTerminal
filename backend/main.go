@@ -57,6 +57,7 @@ func sectionHandler(db *sql.DB) http.HandlerFunc {
 		}
 		now := time.Now().Unix()
 		for i := range stories {
+			stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
 			vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
 			if err != nil {
 				log.Printf("velocity %d: %v", stories[i].ID, err)

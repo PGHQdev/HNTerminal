@@ -45,6 +45,24 @@ func jsonInts(ids []int) string {
 	return out + "]"
 }
 
+func TestControversy(t *testing.T) {
+	cases := []struct {
+		name            string
+		score, comments int
+		want            float64
+	}{
+		{"calm: comments below points", 200, 40, 0.2},
+		{"flame war: comments exceed points", 30, 90, 3.0},
+		{"even: ratio exactly one", 50, 50, 1.0},
+		{"zero score clamps to one", 0, 5, 5.0},
+	}
+	for _, c := range cases {
+		if got := controversy(c.score, c.comments); got != c.want {
+			t.Errorf("%s: controversy(%d,%d)=%v, want %v", c.name, c.score, c.comments, got, c.want)
+		}
+	}
+}
+
 func TestAssembleSectionPreservesOrder(t *testing.T) {
 	ids := []int{5, 3, 9, 1, 7}
 	srv, _ := fakeHN(t, ids)
