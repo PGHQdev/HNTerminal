@@ -1,0 +1,12 @@
+# Walking-skeleton edge: serve the static SPA and proxy /api to the Go backend.
+# TLS, real domain routing, and hardening land in ticket 10.
+:80 {
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
