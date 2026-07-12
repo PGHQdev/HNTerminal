@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -30,6 +32,22 @@ type Story struct {
 	By          string `json:"by"`
 	Time        int64  `json:"time"`
 	Type        string `json:"type"`
+
+	// Derived at read time from snapshots (not from Firebase), zero until history exists.
+	Velocity float64 `json:"velocity"`
+	Heat     float64 `json:"heat"`
+}
+
+// hostname extracts the bare host (sans leading www.) for the domain column.
+func hostname(rawURL string) string {
+	if rawURL == "" {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
 func getJSON(ctx context.Context, url string, dest any) error {

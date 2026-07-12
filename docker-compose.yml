@@ -3,6 +3,11 @@ services:
     build: ./backend
     environment:
       PORT: "8080"
+      DB_PATH: /data/hnmax.db
+      # Empty -> backend default (180s). Override at run time to tune / demo.
+      POLL_INTERVAL_SECONDS: "${POLL_INTERVAL_SECONDS:-}"
+    volumes:
+      - hnmax-data:/data
     restart: unless-stopped # ponytail: mem_limit + per-app user land in ticket 10
 
   caddy:
@@ -14,3 +19,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  hnmax-data:

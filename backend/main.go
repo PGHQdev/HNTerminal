@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,18 +19,18 @@ import (
 const frontPageDepth = 100
 
 func main() {
+	db, err := openDB(envOr("DB_PATH", "hnmax.db"))
+	if err != nil {
+		log.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	p := &poller{db: db, interval: pollInterval(), list: "topstories", depth: frontPageDepth}
+	go p.run(context.Background())
+
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
-
-	r.Get("/api/section/top", func(w http.ResponseWriter, req *http.Request) {
-		stories, err := assembleSection(req.Context(), "topstories", frontPageDepth)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(stories)
-	})
+	r.Get("/api/section/top", sectionHandler(db))
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{
@@ -37,6 +40,37 @@ func main() {
 	}
 	log.Printf("listening on %s", addr)
 	log.Fatal(srv.ListenAndServe())
+}
+
+func sectionHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		stories, err := assembleSection(req.Context(), "topstories", frontPageDepth)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		now := time.Now().Unix()
+		for i := range stories {
+			vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
+			if err != nil {
+				log.Printf("velocity %d: %v", stories[i].ID, err)
+				continue
+			}
+			stories[i].Velocity = vel
+			stories[i].Heat = heat
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(stories)
+	}
+}
+
+func pollInterval() time.Duration {
+	if v := os.Getenv("POLL_INTERVAL_SECONDS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return time.Duration(n) * time.Second
+		}
+	}
+	return 3 * time.Minute
 }
 
 func envOr(key, fallback string) string {

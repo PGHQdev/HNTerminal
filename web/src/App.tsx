@@ -11,6 +11,8 @@ type Story = {
   by: string;
   time: number;
   type: string;
+  velocity: number;
+  heat: number;
 };
 
 // Row height in px — single source for both the virtualizer's size estimate
@@ -30,6 +32,11 @@ function hostname(url?: string): string {
   } catch {
     return "";
   }
+}
+
+// Points/hour, shown only once it's meaningful. ▲ marks upward movement.
+function fmtVel(v: number): string {
+  return v >= 0.5 ? `${Math.round(v)}▲` : "";
 }
 
 function age(unixSeconds: number): string {
@@ -66,6 +73,7 @@ export function App() {
         <span class="num">#</span>
         <span>title</span>
         <span class="num">pts</span>
+        <span class="num">vel</span>
         <span class="num">cmt</span>
         <span class="num">age</span>
         <span>domain</span>
@@ -100,6 +108,7 @@ export function App() {
                     {s.title}
                   </a>
                   <span class="num">{s.score}</span>
+                  <span class="num vel">{fmtVel(s.velocity)}</span>
                   <span class="num">{s.descendants}</span>
                   <span class="num muted">{age(s.time)}</span>
                   <span class="domain muted">{hostname(s.url)}</span>

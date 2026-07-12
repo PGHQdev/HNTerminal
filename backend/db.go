@@ -1,0 +1,140 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"math"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const (
+	snapshotRetention = 14 * 24 * time.Hour // prune older; a story is live on HN for days
+	velocityWindow    = 2 * time.Hour       // recent window velocity is measured over
+)
+
+func openDB(path string) (*sql.DB, error) {
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", path)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func migrate(db *sql.DB) error {
+	_, err := db.Exec(`
+CREATE TABLE IF NOT EXISTS stories (
+  id            INTEGER PRIMARY KEY,
+  title         TEXT,
+  url           TEXT,
+  domain        TEXT,
+  by            TEXT,
+  type          TEXT,
+  submitted_at  INTEGER,
+  first_seen_at INTEGER,
+  last_score    INTEGER,
+  last_comments INTEGER
+);
+CREATE TABLE IF NOT EXISTS score_snapshots (
+  story_id      INTEGER NOT NULL,
+  score         INTEGER NOT NULL,
+  comment_count INTEGER NOT NULL,
+  captured_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_snapshots_story_time ON score_snapshots(story_id, captured_at);`)
+	return err
+}
+
+// execer is satisfied by both *sql.DB and *sql.Tx, so recordStory works
+// standalone (tests) or inside a batched tick transaction (poller).
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// recordStories writes a whole poll tick in one transaction — batched inserts,
+// atomic per tick, one fsync instead of ~2 per story (ADR-0003).
+func recordStories(db *sql.DB, stories []Story, now int64) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, s := range stories {
+		if err := recordStory(tx, s, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// recordStory upserts the story row and appends one snapshot at `now`.
+func recordStory(db execer, s Story, now int64) error {
+	_, err := db.Exec(`
+INSERT INTO stories (id, title, url, domain, by, type, submitted_at, first_seen_at, last_score, last_comments)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  title=excluded.title, url=excluded.url, domain=excluded.domain,
+  last_score=excluded.last_score, last_comments=excluded.last_comments`,
+		s.ID, s.Title, s.URL, hostname(s.URL), s.By, s.Type, s.Time, now, s.Score, s.Descendants)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(
+		`INSERT INTO score_snapshots (story_id, score, comment_count, captured_at) VALUES (?, ?, ?, ?)`,
+		s.ID, s.Score, s.Descendants, now)
+	return err
+}
+
+func pruneSnapshots(db *sql.DB, now int64) (int64, error) {
+	cutoff := now - int64(snapshotRetention.Seconds())
+	res, err := db.Exec(`DELETE FROM score_snapshots WHERE captured_at < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// storyVelocity derives points-per-hour over the recent window plus an
+// age-decayed heat, from snapshots. Read-time only — nothing is written back.
+// ponytail: one query per story; batch if the corpus ever makes this hot.
+func storyVelocity(db *sql.DB, storyID, submittedAt, now int64) (vel, heat float64, err error) {
+	cutoff := now - int64(velocityWindow.Seconds())
+	rows, err := db.Query(`SELECT score, captured_at FROM score_snapshots
+		WHERE story_id=? AND captured_at>=? ORDER BY captured_at ASC`, storyID, cutoff)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+
+	var firstScore, firstAt, lastScore, lastAt int64
+	n := 0
+	for rows.Next() {
+		var score, at int64
+		if err := rows.Scan(&score, &at); err != nil {
+			return 0, 0, err
+		}
+		if n == 0 {
+			firstScore, firstAt = score, at
+		}
+		lastScore, lastAt = score, at
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	if n < 2 || lastAt == firstAt {
+		return 0, 0, nil // not enough history yet
+	}
+
+	hours := float64(lastAt-firstAt) / 3600
+	vel = float64(lastScore-firstScore) / hours
+	ageHours := math.Max(0, float64(now-submittedAt)) / 3600
+	heat = vel / math.Sqrt(ageHours+2) // a young fast climber outranks a stale high score
+	return vel, heat, nil
+}
