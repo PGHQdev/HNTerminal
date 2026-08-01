@@ -102,8 +102,8 @@ func TestSectionHandlerServesPreviousPayloadWhenRefreshFails(t *testing.T) {
 	fail.Store(true)
 	second := httptest.NewRecorder()
 	r.ServeHTTP(second, httptest.NewRequest(http.MethodGet, "/api/section/top", nil))
-	if second.Code != http.StatusOK || second.Header().Get("X-HNMax-Stale") != "true" {
-		t.Fatalf("stale status=%d header=%q body=%s", second.Code, second.Header().Get("X-HNMax-Stale"), second.Body.String())
+	if second.Code != http.StatusOK || second.Header().Get("X-HNTerminal-Stale") != "true" {
+		t.Fatalf("stale status=%d header=%q body=%s", second.Code, second.Header().Get("X-HNTerminal-Stale"), second.Body.String())
 	}
 }
 

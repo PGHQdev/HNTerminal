@@ -26,7 +26,7 @@ func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "verify-db") {
 		os.Exit(runDatabaseCommand(os.Args[1], os.Args[2:]))
 	}
-	db, err := openDB(envOr("DB_PATH", "hnmax.db"))
+	db, err := openDB(envOr("DB_PATH", "hnterminal.db"))
 	if err != nil {
 		log.Fatalf("open db: %v", err)
 	}
@@ -90,7 +90,7 @@ func main() {
 }
 
 func runDatabaseCommand(command string, args []string) int {
-	dbPath := envOr("DB_PATH", "hnmax.db")
+	dbPath := envOr("DB_PATH", "hnterminal.db")
 	if command == "verify-db" && len(args) == 1 {
 		dbPath = args[0]
 	}
@@ -102,7 +102,7 @@ func runDatabaseCommand(command string, args []string) int {
 	defer db.Close()
 	if command == "backup" {
 		if len(args) != 1 {
-			log.Printf("usage: /hnmax backup /backups/file.db")
+			log.Printf("usage: /hnterminal backup /backups/file.db")
 			return 2
 		}
 		if err := backupDatabase(db, args[0]); err != nil {
@@ -170,7 +170,7 @@ func sectionHandler(db *sql.DB, c *cache, memories ...*sectionMemory) http.Handl
 			if stale := memory.get(sec.Key); stale != nil {
 				metrics.staleResponses.Add(1)
 				log.Printf("event=stale_section section=%s", sec.Key)
-				w.Header().Set("X-HNMax-Stale", "true")
+				w.Header().Set("X-HNTerminal-Stale", "true")
 				writeJSON(w, stale, true)
 				return
 			}

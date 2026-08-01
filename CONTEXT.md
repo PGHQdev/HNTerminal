@@ -1,4 +1,4 @@
-# Context: Dense HN Reader
+# Context: HNTerminal
 
 Ubiquitous language for the project. When an issue title, hypothesis, test name, or
 refactor proposal names a domain concept, use the term as defined here. See
@@ -6,7 +6,7 @@ refactor proposal names a domain concept, use the term as defined here. See
 
 ## Product framing
 
-- **Dense HN Reader** — a high-information-density Hacker News reader that renders public
+- **HNTerminal** — a high-information-density Hacker News reader that renders public
   HN data in a ruled, grid-based layout and layers on computed signals the HN API does not
   provide. The layout is the hook; the **intelligence layer** is the differentiator.
 - **The client renders, the server thinks** — any signal needing stored history or

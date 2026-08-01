@@ -11,7 +11,7 @@ web-build:
 
 build:
 	mkdir -p build
-	cd backend && CGO_ENABLED=0 go build -o ../build/hnmax .
+	cd backend && CGO_ENABLED=0 go build -o ../build/hnterminal .
 
 compose-config:
 	docker compose -f docker-compose.yml config --quiet

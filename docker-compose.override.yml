@@ -14,7 +14,7 @@ services:
     ports: !override
       - "8080:80"
     environment:
-      HNMAX_DOMAIN: ":80"
+      HNTERMINAL_DOMAIN: ":80"
     volumes:
       - ./.local/caddy-data:/data
       - ./.local/caddy-config:/config

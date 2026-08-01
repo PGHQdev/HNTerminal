@@ -1,4 +1,4 @@
-module github.com/pghqdev/hnmax/backend
+module github.com/pghqdev/hnterminal/backend
 
 go 1.25.6
 

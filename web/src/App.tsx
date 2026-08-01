@@ -104,7 +104,7 @@ async function fetchSection(key: string): Promise<SectionPayload> {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message ?? `section/${key}: ${res.status}`);
   }
-  return { stories: await res.json(), stale: res.headers.get("X-HNMax-Stale") === "true" };
+  return { stories: await res.json(), stale: res.headers.get("X-HNTerminal-Stale") === "true" };
 }
 
 function hostname(url?: string): string {
@@ -167,7 +167,7 @@ function domainCategory(domain: string): string {
 // highest id seen last time — one integer, no growing set, no eviction.
 // ponytail: high-water-mark, not per-item read tracking; a story resurfacing
 // under an old id reads as not-new, which is correct — it isn't newly posted.
-const SEEN_KEY = "hnmax:seen-highwater";
+const SEEN_KEY = "hnterminal:seen-highwater";
 function loadHighwater(): number {
   const v = Number(localStorage.getItem(SEEN_KEY));
   return Number.isFinite(v) ? v : 0;
@@ -281,7 +281,7 @@ export function App() {
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px`, "--sbw": `${sbw()}px` }}>
       <header class="topbar">
-        <span class="brand">Dense HN</span>
+        <span class="brand">HNTerminal</span>
         <nav class="tabs" role="tablist">
           <For each={SECTIONS}>
             {(s) => (

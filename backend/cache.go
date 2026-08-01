@@ -82,8 +82,8 @@ func (c *cache) set(ctx context.Context, key string, val []byte, ttl time.Durati
 	}
 }
 
-func sectionKey(section string) string { return "list:" + section }
-func faviconKey(domain string) string  { return "favicon:" + domain }
+func sectionKey(section string) string { return "hnterminal:list:" + section }
+func faviconKey(domain string) string  { return "hnterminal:favicon:" + domain }
 
 func (c *cache) getSection(ctx context.Context, section string) []byte {
 	return c.get(ctx, sectionKey(section))
@@ -106,7 +106,7 @@ func (c *cache) setFaviconMiss(ctx context.Context, domain string) {
 	c.set(ctx, faviconKey(domain), []byte{}, faviconMissTTL)
 }
 
-func itemKey(id int) string { return fmt.Sprintf("tree:%d", id) }
+func itemKey(id int) string { return fmt.Sprintf("hnterminal:tree:%d", id) }
 
 func (c *cache) getItem(ctx context.Context, id int) []byte {
 	return c.get(ctx, itemKey(id))

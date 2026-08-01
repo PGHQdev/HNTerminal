@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("loads sections, opens a story, and collapses a comment thread", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Dense HN")).toBeVisible();
+  await expect(page.getByText("HNTerminal")).toBeVisible();
   await expect(page.locator(".row").first()).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("tab", { name: "Ask" }).click();

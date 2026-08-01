@@ -1,4 +1,4 @@
-{$HNMAX_DOMAIN} {
+{$HNTERMINAL_DOMAIN} {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff

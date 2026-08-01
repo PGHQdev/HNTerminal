@@ -11,4 +11,4 @@ curl $curl_args -fsS "$BASE_URL/api/section/top" | grep -q '"id"'
 curl $curl_args -fsS "$BASE_URL/api/section/ask" >/dev/null
 curl $curl_args -fsS "$BASE_URL/api/section/jobs" >/dev/null
 (cd "$(dirname "$0")/../web" && BASE_URL="$BASE_URL" HTTPS_SMOKE_URL="${HTTPS_SMOKE_URL:-}" bunx playwright test)
-printf '%s\n' "HNmax smoke checks passed at $BASE_URL"
+printf '%s\n' "HNTerminal smoke checks passed at $BASE_URL"

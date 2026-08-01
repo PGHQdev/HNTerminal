@@ -14,9 +14,9 @@ bounded `maxmemory` and eviction on. It is never the source of truth.
 
 Keyspace:
 
-- `list:{section}` — assembled section payloads, short TTL.
-- `tree:{item_id}` — cached comment trees, short TTL.
-- `favicon:{domain}` — cached favicon references.
+- `hnterminal:list:{section}` — assembled section payloads, short TTL.
+- `hnterminal:tree:{item_id}` — cached comment trees, short TTL.
+- `hnterminal:favicon:{domain}` — cached favicon references.
 
 ## Consequences
 

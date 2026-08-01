@@ -1,15 +1,17 @@
+name: hnterminal
+
 services:
   backend:
     build: ./backend
     user: "65532:65532"
     environment:
       PORT: "8080"
-      DB_PATH: /data/hnmax.db
+      DB_PATH: /data/hnterminal.db
       REDIS_ADDR: redis:6379
       POLL_INTERVAL_SECONDS: "${POLL_INTERVAL_SECONDS:-}"
     volumes:
-      - "${HNMAX_DATA_DIR:-./data}:/data"
-      - "${HNMAX_BACKUP_DIR:-./backups}:/backups"
+      - "${HNTERMINAL_DATA_DIR:-./data}:/data"
+      - "${HNTERMINAL_BACKUP_DIR:-./backups}:/backups"
     depends_on:
       redis:
         condition: service_started
@@ -18,7 +20,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     healthcheck:
-      test: ["CMD", "/hnmax", "healthcheck"]
+      test: ["CMD", "/hnterminal", "healthcheck"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -47,7 +49,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      HNMAX_DOMAIN: "${HNMAX_DOMAIN:-localhost}"
+      HNTERMINAL_DOMAIN: "${HNTERMINAL_DOMAIN:-hnterminal.com}"
     volumes:
       - caddy-data:/data
       - caddy-config:/config
