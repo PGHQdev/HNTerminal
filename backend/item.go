@@ -142,7 +142,11 @@ func relatedStories(ctx context.Context, title string, currentID int) ([]Related
 			Points   int    `json:"points"`
 		} `json:"hits"`
 	}
-	endpoint := fmt.Sprintf("%s/search?query=%s&tags=story&hitsPerPage=8", algoliaBase, url.QueryEscape(title))
+	words := strings.Fields(title)
+	if len(words) > 4 {
+		words = words[:4]
+	}
+	endpoint := fmt.Sprintf("%s/search?query=%s&tags=story&hitsPerPage=8", algoliaBase, url.QueryEscape(strings.Join(words, " ")))
 	if err := getJSON(ctx, endpoint, &result, maxAlgoliaJSONBytes); err != nil {
 		return nil, err
 	}
