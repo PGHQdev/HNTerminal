@@ -23,4 +23,12 @@ describe("classic grid contracts", () => {
     expect(css).toContain(`var(--w) * ${HEAT_MAX_PX}px`);
     expect(css).toMatch(/grid-template-columns:\s*3ch minmax\(0, 1fr\) 5ch 5ch 5ch 4ch 15ch/);
   });
+
+  test("classic-grid.css defines the zoned rising shell", () => {
+    const css = readFileSync(join(import.meta.dir, "../../src/layout/classic-grid.css"), "utf8");
+    expect(css).toContain(".classic-grid");
+    expect(css).toContain(".rising-rail");
+    expect(css).toContain("1100px");
+    expect(css).toContain("240px");
+  });
 });

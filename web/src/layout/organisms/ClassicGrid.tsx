@@ -2,6 +2,7 @@ import {
   For,
   Show,
   createEffect,
+  createMemo,
   createSignal,
   onCleanup,
   onMount,
@@ -16,8 +17,12 @@ import { Velocity } from "../atoms/Velocity";
 import { CLASSIC_GRID_COLUMNS, ROW_H } from "../columns";
 import { domainCategory, fmtAge, fmtVel, hostname, weight } from "../format";
 import { TitleCell } from "../molecules/TitleCell";
+import { RISING_MIN_COUNT, selectRising } from "../rising";
+import { RisingRail } from "./RisingRail";
 import type { Story } from "../types";
 import "../classic-grid.css";
+
+const WIDE_QUERY = "(min-width: 1100px)";
 
 export type ClassicGridHandle = {
   focus: () => void;
@@ -51,78 +56,104 @@ export function ClassicGrid(props: {
   createEffect(() => {
     virt.scrollToIndex(props.cursor);
   });
+
+  const [wide, setWide] = createSignal(
+    typeof window !== "undefined" ? window.matchMedia(WIDE_QUERY).matches : false,
+  );
   onMount(() => {
     window.addEventListener("resize", measureSbw);
     onCleanup(() => window.removeEventListener("resize", measureSbw));
     props.onReady?.({ focus: () => scrollRef?.focus() });
     scrollRef?.focus();
+
+    const mq = window.matchMedia(WIDE_QUERY);
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    onCleanup(() => mq.removeEventListener("change", sync));
   });
 
+  const rising = createMemo(() => selectRising(props.rows));
+  const showRising = createMemo(() => rising().length >= RISING_MIN_COUNT);
+  const cursorId = createMemo(() => props.rows[props.cursor]?.id);
+
   return (
-    <>
-      <div class="grid-cols head" style={{ "--sbw": `${sbw()}px` }}>
-        <For each={[...CLASSIC_GRID_COLUMNS]}>
-          {(label) => <span classList={{ num: label !== "title" && label !== "domain" }}>{label}</span>}
-        </For>
-      </div>
-      <div
-        ref={scrollRef}
-        class="scroll"
-        tabindex="0"
-        role="listbox"
-        aria-label="Stories — j/k to move, a to open, [ ] to switch section"
-        style={{ "--row-h": `${ROW_H}px` }}
-      >
-        <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
-          <For each={virt.getVirtualItems()}>
-            {(vi) => {
-              const s = () => props.rows[vi.index];
-              return (
-                <Show when={s()}>
-                  {(story) => {
-                    const dom = () => hostname(story().url);
-                    const cat = () => domainCategory(dom());
-                    return (
-                      <div
-                        class="grid-cols row heat-meter"
-                        role="option"
-                        aria-selected={vi.index === props.cursor}
-                        classList={{ selected: vi.index === props.cursor }}
-                        onClick={() => props.onCursor(vi.index)}
-                        style={{
-                          transform: `translateY(${vi.start}px)`,
-                          "--w": String(weight(story().score)),
-                          "--row-h": `${ROW_H}px`,
-                        }}
-                      >
-                        <Rank value={vi.index + 1} />
-                        <TitleCell
-                          title={story().title}
-                          href={
-                            story().url ??
-                            `https://news.ycombinator.com/item?id=${story().id}`
-                          }
-                          isNew={props.isNew(story().id)}
-                          tags={story().tags}
-                          clusterSize={story().cluster_size}
-                        />
-                        <Score value={story().score} />
-                        <Velocity label={fmtVel(story().velocity)} />
-                        <CommentCount
-                          value={story().descendants}
-                          onOpen={() => props.onOpen(story())}
-                        />
-                        <Age label={fmtAge(story().time)} />
-                        <Domain host={dom()} category={cat()} />
-                      </div>
-                    );
-                  }}
-                </Show>
-              );
-            }}
+    <div class="classic-grid" classList={{ "has-rising": showRising() }}>
+      <div class="classic-grid-main">
+        <div class="grid-cols head" style={{ "--sbw": `${sbw()}px` }}>
+          <For each={[...CLASSIC_GRID_COLUMNS]}>
+            {(label) => <span classList={{ num: label !== "title" && label !== "domain" }}>{label}</span>}
           </For>
         </div>
+        <div
+          ref={scrollRef}
+          class="scroll"
+          tabindex="0"
+          role="listbox"
+          aria-label="Stories — j/k to move, a to open, [ ] to switch section"
+          style={{ "--row-h": `${ROW_H}px` }}
+        >
+          <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
+            <For each={virt.getVirtualItems()}>
+              {(vi) => {
+                const s = () => props.rows[vi.index];
+                return (
+                  <Show when={s()}>
+                    {(story) => {
+                      const dom = () => hostname(story().url);
+                      const cat = () => domainCategory(dom());
+                      return (
+                        <div
+                          class="grid-cols row heat-meter"
+                          role="option"
+                          aria-selected={vi.index === props.cursor}
+                          classList={{ selected: vi.index === props.cursor }}
+                          onClick={() => props.onCursor(vi.index)}
+                          style={{
+                            transform: `translateY(${vi.start}px)`,
+                            "--w": String(weight(story().score)),
+                            "--row-h": `${ROW_H}px`,
+                          }}
+                        >
+                          <Rank value={vi.index + 1} />
+                          <TitleCell
+                            title={story().title}
+                            href={
+                              story().url ??
+                              `https://news.ycombinator.com/item?id=${story().id}`
+                            }
+                            isNew={props.isNew(story().id)}
+                            tags={story().tags}
+                            clusterSize={story().cluster_size}
+                          />
+                          <Score value={story().score} />
+                          <Velocity label={fmtVel(story().velocity)} />
+                          <CommentCount
+                            value={story().descendants}
+                            onOpen={() => props.onOpen(story())}
+                          />
+                          <Age label={fmtAge(story().time)} />
+                          <Domain host={dom()} category={cat()} />
+                        </div>
+                      );
+                    }}
+                  </Show>
+                );
+              }}
+            </For>
+          </div>
+        </div>
       </div>
-    </>
+      <Show when={showRising() && wide()}>
+        <RisingRail
+          items={rising()}
+          cursorId={cursorId()}
+          onSelectStory={(story) => {
+            const index = props.rows.findIndex((row) => row.id === story.id);
+            if (index >= 0) props.onCursor(index);
+          }}
+        />
+      </Show>
+    </div>
   );
 }
