@@ -97,6 +97,10 @@
 .scroll {
   flex: 1;
   overflow-y: auto;
+  /* Kill the rubber-band bounce: pulling down at the top would drag the rows
+     away from the pinned header above, opening a momentary gap between the
+     header and record 1. This also disables mobile pull-to-refresh. */
+  overscroll-behavior-y: none;
 }
 
 .rows {
