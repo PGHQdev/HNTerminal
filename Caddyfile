@@ -1,7 +1,20 @@
-# Walking-skeleton edge: serve the static SPA and proxy /api to the Go backend.
-# TLS, real domain routing, and hardening land in ticket 10.
-:80 {
+{$HNMAX_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+		-Server
+	}
 	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle /healthz {
+		reverse_proxy backend:8080
+	}
+	handle /readyz {
 		reverse_proxy backend:8080
 	}
 	handle {

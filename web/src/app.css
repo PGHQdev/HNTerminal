@@ -206,6 +206,10 @@
   color: var(--muted);
 }
 
+.stale {
+  color: #9a5a00;
+}
+
 /* Clickable comment count opens the discussion. */
 .cmt {
   font: inherit;

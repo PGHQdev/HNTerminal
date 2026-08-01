@@ -4,21 +4,28 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-// frontPageDepth is how many items deep the assembled section goes. Enough to
-// fill terminal-mode density; exact depth is tuned against poll volume in ticket 04.
 const frontPageDepth = 100
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(runHealthcheck())
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "verify-db") {
+		os.Exit(runDatabaseCommand(os.Args[1], os.Args[2:]))
+	}
 	db, err := openDB(envOr("DB_PATH", "hnmax.db"))
 	if err != nil {
 		log.Fatalf("open db: %v", err)
@@ -26,51 +33,159 @@ func main() {
 	defer db.Close()
 
 	c := newCache(os.Getenv("REDIS_ADDR"))
+	defer c.close()
+	status := &pollStatus{}
+	memory := newSectionMemory()
+	p := &poller{db: db, cache: c, interval: pollInterval(), depth: frontPageDepth, status: status, memory: memory}
 
-	topSec, _ := sectionByKey("top")
-	p := &poller{db: db, cache: c, interval: pollInterval(), sec: topSec, depth: frontPageDepth}
-	go p.run(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	pollDone := make(chan struct{})
+	go func() {
+		defer close(pollDone)
+		p.run(ctx)
+	}()
 
 	r := chi.NewRouter()
-	r.Use(middleware.Logger)
-	r.Get("/api/section/{section}", sectionHandler(db, c))
-	r.Get("/api/item/{id}", itemHandler)
-	r.Get("/api/favicon/{domain}", faviconHandler(c))
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(metricsMiddleware)
+	r.Use(securityHeaders)
+	r.Get("/healthz", healthHandler)
+	r.Get("/readyz", readyHandler(status))
+	r.Get("/internal/metrics", metricsHandler(status))
 
-	addr := ":" + envOr("PORT", "8080")
+	sectionLimit := newRateLimiter(30, 6)
+	itemLimit := newRateLimiter(30, 6)
+	faviconLimit := newRateLimiter(120, 20)
+	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
+	r.With(rateLimitMiddleware(itemLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/item/{id}", itemHandler(c))
+	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
+
 	srv := &http.Server{
-		Addr:              addr,
+		Addr:              ":" + envOr("PORT", "8080"),
 		Handler:           r,
+		ReadTimeout:       10 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
-	log.Printf("listening on %s", addr)
-	log.Fatal(srv.ListenAndServe())
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("http shutdown: %v", err)
+		}
+	}()
+
+	log.Printf("listening on %s", srv.Addr)
+	serveErr := srv.ListenAndServe()
+	stop()
+	<-pollDone
+	if err := serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatalf("listen: %v", err)
+	}
 }
 
-func sectionHandler(db *sql.DB, c *cache) http.HandlerFunc {
+func runDatabaseCommand(command string, args []string) int {
+	dbPath := envOr("DB_PATH", "hnmax.db")
+	if command == "verify-db" && len(args) == 1 {
+		dbPath = args[0]
+	}
+	db, err := openDB(dbPath)
+	if err != nil {
+		log.Printf("open db: %v", err)
+		return 1
+	}
+	defer db.Close()
+	if command == "backup" {
+		if len(args) != 1 {
+			log.Printf("usage: /hnmax backup /backups/file.db")
+			return 2
+		}
+		if err := backupDatabase(db, args[0]); err != nil {
+			log.Printf("backup: %v", err)
+			return 1
+		}
+		return 0
+	}
+	var result string
+	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&result); err != nil || result != "ok" {
+		log.Printf("integrity check: %v (%s)", err, result)
+		return 1
+	}
+	return 0
+}
+
+func runHealthcheck() int {
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + envOr("PORT", "8080") + "/healthz")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+		next.ServeHTTP(w, req)
+	})
+}
+
+func sectionHandler(db *sql.DB, c *cache, memories ...*sectionMemory) http.HandlerFunc {
+	var memory *sectionMemory
+	if len(memories) > 0 {
+		memory = memories[0]
+	}
 	return func(w http.ResponseWriter, req *http.Request) {
 		sec, ok := sectionByKey(chi.URLParam(req, "section"))
 		if !ok {
-			http.Error(w, "unknown section", http.StatusNotFound)
+			writeError(w, http.StatusNotFound, "not_found", "unknown section")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
 		if b := c.getSection(req.Context(), sec.Key); b != nil {
-			_, _ = w.Write(b) // cache hit: serve the assembled payload verbatim
+			memory.set(sec.Key, b)
+			writeJSON(w, b, false)
 			return
 		}
-		payload, err := buildSection(req.Context(), db, sec, time.Now().Unix())
+		value, err, _ := sectionFlights.Do(sec.Key, func() (any, error) {
+			if b := c.getSection(req.Context(), sec.Key); b != nil {
+				return b, nil
+			}
+			payload, buildErr := buildSection(req.Context(), db, sec, time.Now().Unix())
+			if buildErr != nil {
+				return nil, buildErr
+			}
+			c.setSection(req.Context(), sec.Key, payload)
+			memory.set(sec.Key, payload)
+			return payload, nil
+		})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			if stale := memory.get(sec.Key); stale != nil {
+				metrics.staleResponses.Add(1)
+				log.Printf("event=stale_section section=%s", sec.Key)
+				w.Header().Set("X-HNMax-Stale", "true")
+				writeJSON(w, stale, true)
+				return
+			}
+			writeUpstreamError(w, err, "story data is temporarily unavailable")
 			return
 		}
-		c.setSection(req.Context(), sec.Key, payload) // read-through fill
-		_, _ = w.Write(payload)
+		writeJSON(w, value.([]byte), false)
 	}
 }
 
-// buildSection assembles a section from source and attaches its read-time
-// signals, returning the JSON payload the API serves and the cache stores.
+func writeJSON(w http.ResponseWriter, payload []byte, _ bool) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(payload)
+}
+
 func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]byte, error) {
 	stories, err := assembleSection(ctx, sec.List, frontPageDepth)
 	if err != nil {
@@ -80,8 +195,6 @@ func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]by
 	return json.Marshal(stories)
 }
 
-// enrichStories attaches the read-time derived signals (velocity, heat,
-// controversy) to already-assembled stories, in place.
 func enrichStories(db *sql.DB, stories []Story, now int64) {
 	for i := range stories {
 		stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
@@ -90,8 +203,7 @@ func enrichStories(db *sql.DB, stories []Story, now int64) {
 			log.Printf("velocity %d: %v", stories[i].ID, err)
 			continue
 		}
-		stories[i].Velocity = vel
-		stories[i].Heat = heat
+		stories[i].Velocity, stories[i].Heat = vel, heat
 	}
 }
 

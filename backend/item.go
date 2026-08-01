@@ -4,15 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	stdhtml "html"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+	"golang.org/x/sync/singleflight"
 )
 
 // algoliaBase serves the one-call nested comment tree Firebase can't. Overridden in tests.
 var algoliaBase = "https://hn.algolia.com/api/v1"
+
+const (
+	maxCommentNodes         = 4000
+	maxCommentDepth         = 80
+	maxCommentResponseBytes = 8 << 20
+)
+
+var itemFlights singleflight.Group
 
 // algoliaItem is Algolia's nested item shape (story or comment).
 type algoliaItem struct {
@@ -53,6 +67,7 @@ type ItemDetail struct {
 	// ratio plus the reply-chain-depth nudge, which the grid can't compute
 	// because only this endpoint walks the tree ("the server thinks").
 	Controversy float64 `json:"controversy"`
+	Truncated   bool    `json:"truncated,omitempty"`
 }
 
 // treeStats walks the assembled comment tree once for its total node count and
@@ -79,8 +94,11 @@ func detailControversy(points, count, depth int) float64 {
 
 func fetchAlgoliaItem(ctx context.Context, id int) (*algoliaItem, error) {
 	var it algoliaItem
-	if err := getJSON(ctx, fmt.Sprintf("%s/items/%d", algoliaBase, id), &it); err != nil {
+	if err := getJSON(ctx, fmt.Sprintf("%s/items/%d", algoliaBase, id), &it, maxAlgoliaJSONBytes); err != nil {
 		return nil, err
+	}
+	if it.ID == 0 {
+		return nil, &upstreamError{Kind: "not_found", Status: http.StatusNotFound, Err: fmt.Errorf("item %d not found", id)}
 	}
 	return &it, nil
 }
@@ -90,7 +108,7 @@ func fetchUser(ctx context.Context, username string) (AuthorStats, error) {
 		return AuthorStats{}, nil
 	}
 	var u AuthorStats
-	if err := getJSON(ctx, fmt.Sprintf("%s/user/%s.json", baseURL, username), &u); err != nil {
+	if err := getJSON(ctx, fmt.Sprintf("%s/user/%s.json", baseURL, url.PathEscape(username)), &u, maxItemJSONBytes); err != nil {
 		return AuthorStats{}, err
 	}
 	return u, nil
@@ -100,41 +118,168 @@ func fetchUser(ctx context.Context, username string) (AuthorStats, error) {
 // Deleted/dead nodes (no author and no text) are dropped but their children are
 // lifted in place, so a thread hanging off a deleted comment stays intact.
 func toComments(items []*algoliaItem) []*Comment {
+	out, _ := toCommentsBounded(items)
+	return out
+}
+
+func toCommentsBounded(items []*algoliaItem) ([]*Comment, bool) {
+	state := &commentLimitState{}
+	out := commentsBounded(items, 1, state)
+	return out, state.truncated
+}
+
+type commentLimitState struct {
+	count     int
+	truncated bool
+}
+
+func commentsBounded(items []*algoliaItem, depth int, state *commentLimitState) []*Comment {
 	out := make([]*Comment, 0, len(items))
 	for _, it := range items {
-		kids := toComments(it.Children)
+		if it == nil {
+			continue
+		}
+		if depth > maxCommentDepth || state.count >= maxCommentNodes {
+			state.truncated = true
+			break
+		}
+		kids := commentsBounded(it.Children, depth+1, state)
 		if it.Author == "" && it.Text == "" {
 			out = append(out, kids...)
 			continue
 		}
-		out = append(out, &Comment{ID: it.ID, By: it.Author, Text: it.Text, Time: it.CreatedAtI, Children: kids})
+		state.count++
+		out = append(out, &Comment{ID: it.ID, By: it.Author, Text: sanitizeCommentHTML(it.Text), Time: it.CreatedAtI, Children: kids})
 	}
 	return out
 }
 
-func itemHandler(w http.ResponseWriter, req *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(req, "id"))
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
+func itemHandler(c *cache) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		id, err := strconv.Atoi(chi.URLParam(req, "id"))
+		if err != nil || id <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_input", "item id must be a positive integer")
+			return
+		}
+		value, err, _ := itemFlights.Do(strconv.Itoa(id), func() (any, error) {
+			if b := c.getItem(req.Context(), id); b != nil {
+				var detail ItemDetail
+				if json.Unmarshal(b, &detail) == nil {
+					return detail, nil
+				}
+			}
+			return assembleItem(req.Context(), c, id)
+		})
+		if err != nil {
+			writeUpstreamError(w, err, "story data is temporarily unavailable")
+			return
+		}
+		detail := value.(ItemDetail)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(&detail)
 	}
-	it, err := fetchAlgoliaItem(req.Context(), id)
+}
+
+func assembleItem(ctx context.Context, c *cache, id int) (ItemDetail, error) {
+	it, err := fetchAlgoliaItem(ctx, id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+		return ItemDetail{}, err
 	}
-	// Author stats are a bonus; a failure here shouldn't sink the whole thread.
-	author, err := fetchUser(req.Context(), it.Author)
+	author, err := fetchUser(ctx, it.Author)
 	if err != nil {
 		log.Printf("user %s: %v", it.Author, err)
 	}
-	comments := toComments(it.Children)
+	comments, truncated := toCommentsBounded(it.Children)
 	count, depth := treeStats(comments)
-	detail := ItemDetail{
-		ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points,
-		By: it.Author, Author: author, Comments: comments,
-		Controversy: detailControversy(it.Points, count, depth),
+	detail := ItemDetail{ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points, By: it.Author, Author: author, Comments: comments, Controversy: detailControversy(it.Points, count, depth), Truncated: truncated}
+	for {
+		count, depth = treeStats(detail.Comments)
+		detail.Controversy = detailControversy(it.Points, count, depth)
+		b, marshalErr := json.Marshal(detail)
+		if marshalErr != nil {
+			return ItemDetail{}, marshalErr
+		}
+		if len(b) <= maxCommentResponseBytes {
+			c.setItem(ctx, id, b)
+			return detail, nil
+		}
+		var dropped bool
+		detail.Comments, dropped = dropLastComment(detail.Comments)
+		if !dropped {
+			return ItemDetail{}, fmt.Errorf("comment response exceeds %d bytes", maxCommentResponseBytes)
+		}
+		detail.Truncated = true
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(detail)
+}
+
+func dropLastComment(nodes []*Comment) ([]*Comment, bool) {
+	if len(nodes) == 0 {
+		return nodes, false
+	}
+	last := nodes[len(nodes)-1]
+	if trimmed, ok := dropLastComment(last.Children); ok {
+		last.Children = trimmed
+		return nodes, true
+	}
+	return nodes[:len(nodes)-1], true
+}
+
+var allowedCommentTags = map[string]bool{"p": true, "a": true, "i": true, "b": true, "pre": true, "code": true, "blockquote": true, "ul": true, "ol": true, "li": true}
+
+func sanitizeCommentHTML(raw string) string {
+	root, err := xhtml.ParseFragment(strings.NewReader(raw), &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil {
+		return stdhtml.EscapeString(raw)
+	}
+	var b strings.Builder
+	for _, node := range root {
+		renderSafeHTML(&b, node)
+	}
+	return b.String()
+}
+
+func renderSafeHTML(b *strings.Builder, node *xhtml.Node) {
+	switch node.Type {
+	case xhtml.TextNode:
+		b.WriteString(stdhtml.EscapeString(node.Data))
+	case xhtml.ElementNode:
+		tag := strings.ToLower(node.Data)
+		if tag == "script" || tag == "style" || tag == "iframe" || tag == "img" || tag == "svg" || tag == "object" {
+			return
+		}
+		if !allowedCommentTags[tag] {
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				renderSafeHTML(b, child)
+			}
+			return
+		}
+		b.WriteByte('<')
+		b.WriteString(tag)
+		if tag == "a" {
+			for _, attr := range node.Attr {
+				if strings.ToLower(attr.Key) != "href" || !safeCommentURL(attr.Val) {
+					continue
+				}
+				b.WriteString(` href="`)
+				b.WriteString(stdhtml.EscapeString(attr.Val))
+				b.WriteByte('"')
+			}
+		}
+		b.WriteByte('>')
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			renderSafeHTML(b, child)
+		}
+		b.WriteString("</")
+		b.WriteString(tag)
+		b.WriteByte('>')
+	}
+}
+
+func safeCommentURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return (scheme == "http" || scheme == "https") && u.Host != ""
 }

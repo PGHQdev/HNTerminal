@@ -27,6 +27,14 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+func backupDatabase(db *sql.DB, destination string) error {
+	if destination == "" {
+		return fmt.Errorf("backup destination is required")
+	}
+	_, err := db.Exec(`VACUUM INTO ?`, destination)
+	return err
+}
+
 func migrate(db *sql.DB) error {
 	_, err := db.Exec(`
 CREATE TABLE IF NOT EXISTS stories (
@@ -47,8 +55,42 @@ CREATE TABLE IF NOT EXISTS score_snapshots (
   comment_count INTEGER NOT NULL,
   captured_at   INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_snapshots_story_time ON score_snapshots(story_id, captured_at);`)
+
+CREATE INDEX IF NOT EXISTS idx_snapshots_story_time ON score_snapshots(story_id, captured_at);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version    INTEGER PRIMARY KEY,
+  applied_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, strftime('%s','now'));`)
 	return err
+}
+
+func recordPollTick(db *sql.DB, sectionStories map[string][]Story, now int64) error {
+	if len(sectionStories) != len(sections) {
+		return fmt.Errorf("poll tick has %d sections, want %d", len(sectionStories), len(sections))
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	seen := make(map[int]struct{})
+	for _, sec := range sections {
+		stories, ok := sectionStories[sec.Key]
+		if !ok {
+			return fmt.Errorf("poll tick missing section %s", sec.Key)
+		}
+		for _, story := range stories {
+			if _, exists := seen[story.ID]; exists {
+				continue
+			}
+			seen[story.ID] = struct{}{}
+			if err := recordStory(tx, story, now); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // execer is satisfied by both *sql.DB and *sql.Tx, so recordStory works

@@ -1,5 +1,11 @@
 package main
 
+import (
+	"sync"
+
+	"golang.org/x/sync/singleflight"
+)
+
 // Section is a reader section (the domain concept from CONTEXT.md) mapped to its
 // Firebase ranked-list endpoint. This table is the single source for that
 // mapping, replacing bare list-name strings threaded through the code.
@@ -16,6 +22,33 @@ var sections = []Section{
 	{"ask", "askstories"},
 	{"show", "showstories"},
 	{"jobs", "jobstories"},
+}
+
+var sectionFlights singleflight.Group
+
+type sectionMemory struct {
+	mu      sync.RWMutex
+	payload map[string][]byte
+}
+
+func newSectionMemory() *sectionMemory { return &sectionMemory{payload: make(map[string][]byte)} }
+
+func (m *sectionMemory) get(key string) []byte {
+	if m == nil {
+		return nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]byte(nil), m.payload[key]...)
+}
+
+func (m *sectionMemory) set(key string, payload []byte) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.payload[key] = append([]byte(nil), payload...)
+	m.mu.Unlock()
 }
 
 func sectionByKey(key string) (Section, bool) {

@@ -43,11 +43,17 @@ type ItemDetail = {
   author: { id: string; created: number; karma: number };
   comments: Comment[];
   controversy: number;
+  truncated?: boolean;
 };
+
+type SectionPayload = { stories: Story[]; stale: boolean };
 
 async function fetchItem(id: number): Promise<ItemDetail> {
   const res = await fetch(`/api/item/${id}`);
-  if (!res.ok) throw new Error(`item/${id}: ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message ?? `item/${id}: ${res.status}`);
+  }
   return res.json();
 }
 
@@ -92,10 +98,13 @@ const SECTIONS = [
   { key: "jobs", label: "Jobs" },
 ];
 
-async function fetchSection(key: string): Promise<Story[]> {
+async function fetchSection(key: string): Promise<SectionPayload> {
   const res = await fetch(`/api/section/${key}`);
-  if (!res.ok) throw new Error(`section/${key}: ${res.status}`);
-  return res.json();
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message ?? `section/${key}: ${res.status}`);
+  }
+  return { stories: await res.json(), stale: res.headers.get("X-HNMax-Stale") === "true" };
 }
 
 function hostname(url?: string): string {
@@ -172,7 +181,7 @@ export function App() {
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
-  const rows = createMemo(() => stories() ?? []);
+  const rows = createMemo(() => stories()?.stories ?? []);
 
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
@@ -246,6 +255,7 @@ export function App() {
       case "k":
         move(-1);
         break;
+      case "a":
       case "o": {
         const s = rows()[cursor()];
         if (s) setSelected(s);
@@ -303,8 +313,14 @@ export function App() {
       <Show when={stories.error}>
         <p class="msg">Failed to load: {String(stories.error)}</p>
       </Show>
+      <Show when={stories()?.stale}>
+        <p class="msg stale" role="status">Showing cached data while Hacker News is unavailable.</p>
+      </Show>
       <Show when={stories.loading}>
         <p class="msg">Loading…</p>
+      </Show>
+      <Show when={!stories.loading && !stories.error && rows().length === 0}>
+        <p class="msg">No stories in this section.</p>
       </Show>
 
       <div
@@ -312,7 +328,7 @@ export function App() {
         class="scroll"
         tabindex="0"
         role="listbox"
-        aria-label="Stories — j/k to move, o to open, [ ] to switch section"
+        aria-label="Stories — j/k to move, a to open, [ ] to switch section"
       >
         <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
           <For each={virt.getVirtualItems()}>
@@ -419,7 +435,7 @@ function Detail(props: { story: Story; onClose: () => void }) {
   // those are renamed, update here too — lift collapse to a store if a third
   // caller ever needs it.
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "c") return;
+    if (e.key !== "c" && e.key !== "A") return;
     const scope =
       (document.activeElement as HTMLElement | null)?.closest(".comment") ??
       document.querySelector(".thread");
@@ -464,6 +480,9 @@ function Detail(props: { story: Story; onClose: () => void }) {
                         {" "}· controversy {d().controversy.toFixed(1)}×
                       </span>
                     </Show>
+                    <Show when={d().truncated}>
+                      <span class="stale"> · comments truncated at safety limit</span>
+                    </Show>
                   </div>
                   <div class="thread">
                     <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
@@ -482,6 +501,43 @@ function Detail(props: { story: Story; onClose: () => void }) {
       </Dialog.Portal>
     </Dialog>
   );
+}
+
+const COMMENT_TAGS = new Set(["P", "A", "I", "B", "PRE", "CODE", "BLOCKQUOTE", "UL", "OL", "LI"]);
+
+function renderSafeComment(target: HTMLElement, raw: string) {
+  const parsed = new DOMParser().parseFromString(`<div>${raw}</div>`, "text/html").body.firstElementChild;
+  if (!parsed) return;
+  const copy = (source: Node, destination: Node) => {
+    if (source.nodeType === Node.TEXT_NODE) {
+      destination.appendChild(document.createTextNode(source.textContent ?? ""));
+      return;
+    }
+    if (!(source instanceof HTMLElement)) return;
+    if (["SCRIPT", "STYLE", "IFRAME", "IMG", "SVG", "OBJECT"].includes(source.tagName)) return;
+    if (!COMMENT_TAGS.has(source.tagName)) {
+      source.childNodes.forEach((child) => copy(child, destination));
+      return;
+    }
+    const element = document.createElement(source.tagName.toLowerCase());
+    if (source.tagName === "A") {
+      const href = source.getAttribute("href") ?? "";
+      try {
+        const url = new URL(href);
+        if (url.protocol === "http:" || url.protocol === "https:") {
+          element.setAttribute("href", url.href);
+          element.setAttribute("target", "_blank");
+          element.setAttribute("rel", "noopener noreferrer");
+        }
+      } catch {
+        // Unsafe or relative links are rendered as text without navigation.
+      }
+    }
+    source.childNodes.forEach((child) => copy(child, element));
+    destination.appendChild(element);
+  };
+  target.replaceChildren();
+  parsed.childNodes.forEach((child) => copy(child, target));
 }
 
 function CommentNode(props: { c: Comment }) {
@@ -506,18 +562,10 @@ function CommentNode(props: { c: Comment }) {
         </Show>
       </div>
       <Show when={!collapsed()}>
-        {/* text is HN-sanitized HTML (a/i/pre/code/p only), rendered as-is like
-            every HN client. ponytail: add a client sanitizer only if we ever
-            render HTML from a source that isn't HN's server-sanitized output. */}
         <div
           class="ctext"
           ref={(el) => {
-            el.innerHTML = props.c.text;
-            // Harden user-content links: no reverse-tabnabbing, open away from the reader.
-            el.querySelectorAll("a").forEach((a) => {
-              a.setAttribute("rel", "noopener noreferrer");
-              a.setAttribute("target", "_blank");
-            });
+            renderSafeComment(el, props.c.text);
           }}
         />
         <Show when={kids().length > 0}>

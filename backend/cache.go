@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
@@ -15,6 +16,7 @@ const (
 	// sections, which no poller refreshes — their velocity/controversy freeze
 	// until the entry expires.
 	sectionTTL = 5 * time.Minute
+	itemTTL    = 10 * time.Minute
 
 	// faviconTTL is long: a site's favicon changes rarely, a stale one is only
 	// cosmetic, and each cached icon is sub-KB — so hold them for weeks and let
@@ -59,8 +61,14 @@ func (c *cache) get(ctx context.Context, key string) []byte {
 	}
 	b, err := c.rdb.Get(ctx, key).Bytes()
 	if err != nil {
+		metrics.cacheMisses.Add(1)
+		if err != redis.Nil {
+			metrics.cacheErrors.Add(1)
+			log.Printf("event=cache_read_error key=%s err=%v", key, err)
+		}
 		return nil // redis.Nil (miss) or any transport error — both mean "reassemble"
 	}
+	metrics.cacheHits.Add(1)
 	return b
 }
 
@@ -68,7 +76,10 @@ func (c *cache) set(ctx context.Context, key string, val []byte, ttl time.Durati
 	if c == nil {
 		return
 	}
-	c.rdb.Set(ctx, key, val, ttl)
+	if err := c.rdb.Set(ctx, key, val, ttl).Err(); err != nil {
+		metrics.cacheErrors.Add(1)
+		log.Printf("event=cache_write_error key=%s err=%v", key, err)
+	}
 }
 
 func sectionKey(section string) string { return "list:" + section }
@@ -93,4 +104,21 @@ func (c *cache) setFavicon(ctx context.Context, domain string, icon []byte) {
 // miss) instead of nil (fetch again).
 func (c *cache) setFaviconMiss(ctx context.Context, domain string) {
 	c.set(ctx, faviconKey(domain), []byte{}, faviconMissTTL)
+}
+
+func itemKey(id int) string { return fmt.Sprintf("tree:%d", id) }
+
+func (c *cache) getItem(ctx context.Context, id int) []byte {
+	return c.get(ctx, itemKey(id))
+}
+
+func (c *cache) setItem(ctx context.Context, id int, payload []byte) {
+	c.set(ctx, itemKey(id), payload, itemTTL)
+}
+
+func (c *cache) close() error {
+	if c == nil || c.rdb == nil {
+		return nil
+	}
+	return c.rdb.Close()
 }

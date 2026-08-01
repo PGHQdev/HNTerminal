@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -16,10 +19,40 @@ import (
 // baseURL is the HN Firebase API root. Overridden in tests.
 var baseURL = "https://hacker-news.firebaseio.com/v0"
 
-// maxConcurrency bounds the per-request fan-out fetching individual items.
-const maxConcurrency = 16
+const (
+	maxConcurrency         = 16
+	maxUpstreamConcurrency = 32
+	maxListJSONBytes       = 1 << 20
+	maxItemJSONBytes       = 256 << 10
+	maxAlgoliaJSONBytes    = 8 << 20
+)
 
 var httpClient = &http.Client{Timeout: 10 * time.Second}
+var upstreamSlots = make(chan struct{}, maxUpstreamConcurrency)
+var upstreamStats = struct {
+	sync.Mutex
+	requests      int64
+	errors        int64
+	latencyMicros int64
+}{}
+
+type upstreamError struct {
+	Kind   string
+	Status int
+	Err    error
+}
+
+func (e *upstreamError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	if e.Status != 0 {
+		return fmt.Sprintf("upstream status %d", e.Status)
+	}
+	return e.Kind
+}
+
+func (e *upstreamError) Unwrap() error { return e.Err }
 
 // Story is the subset of an HN item the reader renders. Fields absent on some
 // item types (e.g. jobs have no url) are omitted.
@@ -65,31 +98,93 @@ func hostname(rawURL string) string {
 	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
-func getJSON(ctx context.Context, url string, dest any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func getJSON(ctx context.Context, rawURL string, dest any, maxBytes int64) error {
+	started := time.Now()
+	defer func() {
+		upstreamStats.Lock()
+		upstreamStats.latencyMicros += time.Since(started).Microseconds()
+		upstreamStats.Unlock()
+	}()
+	select {
+	case upstreamSlots <- struct{}{}:
+		defer func() { <-upstreamSlots }()
+	case <-ctx.Done():
+		return &upstreamError{Kind: "timeout", Err: ctx.Err()}
+	}
+
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		upstreamStats.Lock()
+		upstreamStats.requests++
+		upstreamStats.Unlock()
+		err := getJSONAttempt(ctx, rawURL, dest, maxBytes)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		var ue *upstreamError
+		if !asUpstreamError(err, &ue) || ue.Status < 500 || ue.Status >= 600 || attempt == 1 {
+			break
+		}
+		select {
+		case <-time.After(25 * time.Millisecond):
+		case <-ctx.Done():
+			return &upstreamError{Kind: "timeout", Err: ctx.Err()}
+		}
+	}
+	upstreamStats.Lock()
+	upstreamStats.errors++
+	upstreamStats.Unlock()
+	return lastErr
+}
+
+func getJSONAttempt(ctx context.Context, rawURL string, dest any, maxBytes int64) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return err
+		return &upstreamError{Kind: "invalid_input", Err: err}
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return err
+		kind := "unavailable"
+		if ctx.Err() != nil {
+			kind = "timeout"
+		}
+		return &upstreamError{Kind: kind, Err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: status %d", url, resp.StatusCode)
+		kind := "unavailable"
+		if resp.StatusCode == http.StatusNotFound {
+			kind = "not_found"
+		}
+		return &upstreamError{Kind: kind, Status: resp.StatusCode, Err: fmt.Errorf("GET %s: status %d", rawURL, resp.StatusCode)}
 	}
-	return json.NewDecoder(resp.Body).Decode(dest)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return &upstreamError{Kind: "unavailable", Err: err}
+	}
+	if int64(len(body)) > maxBytes {
+		return &upstreamError{Kind: "unavailable", Err: fmt.Errorf("response body exceeds %d bytes", maxBytes)}
+	}
+	if err := json.Unmarshal(body, dest); err != nil {
+		return &upstreamError{Kind: "unavailable", Err: err}
+	}
+	return nil
+}
+
+func asUpstreamError(err error, target **upstreamError) bool {
+	return errors.As(err, target)
 }
 
 func fetchIDs(ctx context.Context, list string) ([]int, error) {
 	var ids []int
-	err := getJSON(ctx, fmt.Sprintf("%s/%s.json", baseURL, list), &ids)
+	err := getJSON(ctx, fmt.Sprintf("%s/%s.json", baseURL, list), &ids, maxListJSONBytes)
 	return ids, err
 }
 
 func fetchItem(ctx context.Context, id int) (Story, error) {
 	var s Story
-	err := getJSON(ctx, fmt.Sprintf("%s/item/%d.json", baseURL, id), &s)
+	err := getJSON(ctx, fmt.Sprintf("%s/item/%d.json", baseURL, id), &s, maxItemJSONBytes)
 	return s, err
 }
 

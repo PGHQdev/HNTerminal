@@ -16,6 +16,29 @@ func testDB(t *testing.T) *sql.DB {
 	return db
 }
 
+func TestBackupDatabaseUsesLiveDatabaseWithoutResettingIt(t *testing.T) {
+	db := testDB(t)
+	if err := recordStory(db, Story{ID: 77, Title: "durable", Type: "story"}, 100); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "backup.db")
+	if err := backupDatabase(db, destination); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := openDB(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backup.Close()
+	var title string
+	if err := backup.QueryRow(`SELECT title FROM stories WHERE id = 77`).Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title != "durable" {
+		t.Fatalf("backup title = %q, want durable", title)
+	}
+}
+
 func TestStoryVelocity(t *testing.T) {
 	db := testDB(t)
 	const now int64 = 1_000_000

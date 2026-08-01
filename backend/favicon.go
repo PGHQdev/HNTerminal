@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -33,13 +35,23 @@ func faviconHandler(c *cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		domain := chi.URLParam(req, "domain")
 		if len(domain) > 253 || !domainRe.MatchString(domain) {
-			http.Error(w, "bad domain", http.StatusBadRequest)
+			writeError(w, http.StatusBadRequest, "invalid_input", "domain is invalid")
 			return
 		}
 		icon := c.getFavicon(req.Context(), domain)
 		if icon == nil { // nothing cached yet
 			body, err := fetchFavicon(req.Context(), domain)
-			if err != nil || len(body) == 0 {
+			if err != nil {
+				var upstream *upstreamError
+				if errors.As(err, &upstream) && upstream.Kind == "not_found" {
+					c.setFaviconMiss(req.Context(), domain) // brief negative cache
+					noFavicon(w)
+					return
+				}
+				writeUpstreamError(w, err, "favicon is temporarily unavailable")
+				return
+			}
+			if len(body) == 0 {
 				c.setFaviconMiss(req.Context(), domain) // brief negative cache
 				noFavicon(w)
 				return
@@ -61,7 +73,7 @@ func faviconHandler(c *cache) http.HandlerFunc {
 // the browser stop re-requesting it too, so an iconless domain costs one 404.
 func noFavicon(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	http.Error(w, "no favicon", http.StatusNotFound)
+	writeError(w, http.StatusNotFound, "not_found", "favicon was not found")
 }
 
 func fetchFavicon(ctx context.Context, domain string) ([]byte, error) {
@@ -72,13 +84,46 @@ func fetchFavicon(ctx context.Context, domain string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	select {
+	case upstreamSlots <- struct{}{}:
+		defer func() { <-upstreamSlots }()
+	case <-ctx.Done():
+		return nil, &upstreamError{Kind: "timeout", Err: ctx.Err()}
+	}
+	upstreamStats.Lock()
+	upstreamStats.requests++
+	upstreamStats.Unlock()
+	started := time.Now()
+	defer func() {
+		upstreamStats.Lock()
+		upstreamStats.latencyMicros += time.Since(started).Microseconds()
+		upstreamStats.Unlock()
+	}()
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		upstreamStats.Lock()
+		upstreamStats.errors++
+		upstreamStats.Unlock()
+		kind := "unavailable"
+		if ctx.Err() != nil {
+			kind = "timeout"
+		}
+		return nil, &upstreamError{Kind: kind, Err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("favicon %s: status %d", domain, resp.StatusCode)
+		kind := "unavailable"
+		if resp.StatusCode == http.StatusNotFound {
+			kind = "not_found"
+		}
+		return nil, &upstreamError{Kind: kind, Status: resp.StatusCode, Err: fmt.Errorf("favicon %s: status %d", domain, resp.StatusCode)}
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, maxFaviconBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFaviconBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxFaviconBytes {
+		return nil, fmt.Errorf("favicon response exceeds %d bytes", maxFaviconBytes)
+	}
+	return body, nil
 }
