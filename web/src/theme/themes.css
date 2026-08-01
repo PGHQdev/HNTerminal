@@ -267,7 +267,9 @@
 }
 
 :root[data-theme="kanagawa-wave"] .app {
+  background-color: var(--theme-surface);
   background-position: center top;
   background-size: cover;
+  background-blend-mode: screen;
   image-rendering: pixelated;
 }

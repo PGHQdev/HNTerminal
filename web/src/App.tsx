@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { Dialog } from "@kobalte/core/dialog";
-import { createThemePreference } from "./theme/themePreference";
+import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import "./theme/themes.css";
@@ -172,9 +172,17 @@ function domainCategory(domain: string): string {
 // ponytail: high-water-mark, not per-item read tracking; a story resurfacing
 // under an old id reads as not-new, which is correct — it isn't newly posted.
 const SEEN_KEY = "hnterminal:seen-highwater";
+function safeLocalStorage(): ThemeStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 function loadHighwater(): number {
   try {
-    const v = Number(localStorage.getItem(SEEN_KEY));
+    const v = Number(safeLocalStorage()?.getItem(SEEN_KEY));
     return Number.isFinite(v) ? v : 0;
   } catch {
     return 0;
@@ -183,14 +191,15 @@ function loadHighwater(): number {
 function persistHighwater(ids: number[]) {
   const max = ids.reduce((m, id) => Math.max(m, id), loadHighwater());
   try {
-    localStorage.setItem(SEEN_KEY, String(max));
+    safeLocalStorage()?.setItem(SEEN_KEY, String(max));
   } catch {
     // Story rendering remains usable when persistence is unavailable.
   }
 }
 
 export function App() {
-  const preference = createThemePreference({ root: document.documentElement, storage: localStorage });
+  const storage = safeLocalStorage() ?? { getItem: () => null, setItem: () => undefined };
+  const preference = createThemePreference({ root: document.documentElement, storage });
   const [theme, setTheme] = createSignal<ThemeId>(preference.current);
   const [themePickerOpen, setThemePickerOpen] = createSignal(false);
   const selectTheme = (next: ThemeId) => {

@@ -62,6 +62,15 @@ test("still renders when storage access throws", async ({ page }) => {
   await expect(page.locator(".row").first()).toBeVisible();
 });
 
+test("still renders when the localStorage getter throws", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { configurable: true, get: () => { throw new Error("blocked"); } });
+  });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "akihabara");
+  await expect(page.locator(".row").first()).toBeVisible();
+});
+
 test("lists all themes in three named groups", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("t");
@@ -227,6 +236,39 @@ test("Kanagawa loads readable pixel artwork and keeps selection opaque", async (
     return minimum;
   });
   expect(minimumContrast).toBeGreaterThanOrEqual(4.5);
+});
+
+test("Kanagawa screen-composited artwork keeps row signals readable", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "kanagawa-wave"));
+  await page.goto("/");
+  await expect(page.locator(".app")).toHaveCSS("background-blend-mode", "screen");
+  const minimums = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/themes/kanagawa-wave.png";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const linear = (value: number) => { const channel = value / 255; return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4; };
+    const lum = (rgb: number[]) => rgb.reduce((sum, value, index) => sum + [0.2126, 0.7152, 0.0722][index] * linear(value), 0);
+    const screen = (a: number, b: number) => 255 - ((255 - a) * (255 - b)) / 255;
+    const background = [248, 252, 253];
+    const colors = { fg: [7, 31, 70], muted: [71, 103, 126], link: [0, 92, 168], velocity: [138, 67, 0], controversy: [168, 21, 60], rule: [62, 119, 151], meter: [47, 112, 151] };
+    return Object.fromEntries(Object.entries(colors).map(([name, foreground]) => {
+      let minimum = Infinity;
+      for (let index = 0; index < pixels.length; index += 4) {
+        const composited = [screen(pixels[index], background[0]), screen(pixels[index + 1], background[1]), screen(pixels[index + 2], background[2])];
+        const pair = [lum(foreground), lum(composited)].sort((a, b) => b - a);
+        minimum = Math.min(minimum, (pair[0] + 0.05) / (pair[1] + 0.05));
+      }
+      return [name, minimum];
+    }));
+  });
+  for (const token of ["fg", "muted", "link", "velocity", "controversy"] as const) expect(minimums[token], token).toBeGreaterThanOrEqual(4.5);
+  for (const token of ["rule", "meter"] as const) expect(minimums[token], token).toBeGreaterThanOrEqual(3);
 });
 
 test("Akihabara keeps its glow scoped to the mark and focused trigger", async ({ page }) => {
