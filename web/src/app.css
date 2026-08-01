@@ -1,16 +1,8 @@
 :root {
   /* --row-h is injected from App.tsx (ROW_H) so JS and CSS stay in sync. */
-  --bg: #ffffff;
-  --fg: #1a1a1a;
-  --muted: #6b6b6b;
-  --rule: #e2e2e2;
-  --accent: 200 65% 45%; /* H S L, tinted per-row by --w */
-  --link: #1155aa;
-  --cat-code: #6d3bef; /* domain-category tints, deepened for light bg */
-  --cat-blog: #157f45;
   font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
   font-size: 12px;
-  color: var(--fg);
+  color: var(--theme-fg);
 }
 
 * {
@@ -18,10 +10,21 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  background: var(--theme-bg);
+}
+
+:focus-visible {
+  outline-color: var(--theme-focus);
+}
+
 .app {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  background-color: var(--theme-bg);
+  background-image: var(--theme-artwork);
 }
 
 .topbar {
@@ -29,54 +32,241 @@
   align-items: center;
   gap: 12px;
   padding: 3px 8px;
-  border-bottom: 1px solid var(--rule);
+  background: var(--theme-brand-bg);
+  border-bottom: 1px solid var(--theme-rule);
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
   font-weight: 700;
 }
 
-.tabs,
-.topics {
+.brand-mark {
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-grid;
+  place-items: center;
+  color: var(--theme-brand-mark);
+  border: 1px solid var(--theme-brand-mark);
+}
+
+.brand-wordmark {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--theme-brand-wordmark);
+}
+
+.tabs {
   display: flex;
   gap: 2px;
-}
-
-.topics {
-  padding: 3px 8px;
+  min-width: 0;
   overflow-x: auto;
-  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
 }
 
-.tab,
-.topic {
+.tab {
+  flex: none;
   padding: 2px 8px;
   font: inherit;
-  color: var(--muted);
+  color: var(--theme-brand-wordmark);
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
   cursor: pointer;
 }
-.tab:hover,
-.topic:hover {
-  color: var(--fg);
+.tab:hover {
+  color: var(--theme-fg);
 }
 /* Keyboard focus only (not mouse clicks): a tight underline-matching ring
    instead of the browser's heavy default box. */
 .tab:focus-visible {
-  outline: 1px solid var(--link);
+  outline: 1px solid var(--theme-focus);
   outline-offset: -1px;
   border-radius: 2px;
 }
 .tab:focus:not(:focus-visible) {
   outline: none;
 }
-.tab.active,
-.topic.active {
-  color: var(--fg);
+.tab.active {
+  color: var(--theme-fg);
   font-weight: 700;
-  border-bottom-color: var(--link);
+  border-bottom-color: var(--theme-link);
+}
+
+.topics {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--theme-rule);
+}
+
+.topic {
+  flex: none;
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--theme-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.topic:hover {
+  color: var(--theme-fg);
+}
+.topic:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+.topic:focus:not(:focus-visible) {
+  outline: none;
+}
+.topic.active {
+  color: var(--theme-fg);
+  font-weight: 700;
+  border-bottom-color: var(--theme-link);
+}
+
+.theme-trigger {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--theme-fg);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .theme-trigger {
+    grid-column: 2;
+    grid-row: 1;
+    margin-left: 0;
+  }
+
+  .tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
+
+.theme-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--theme-overlay);
+}
+
+.theme-positioner {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 12px;
+  overflow-y: auto;
+}
+
+.theme-dialog {
+  width: min(680px, calc(100vw - 24px));
+  margin: auto 0;
+  padding: 16px;
+  color: var(--theme-fg);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 4px;
+}
+
+.theme-dialog [role="radiogroup"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.theme-group {
+  display: grid;
+  gap: 4px;
+}
+
+.theme-group h3 {
+  color: var(--theme-muted);
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.theme-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 6px;
+  font: inherit;
+  text-align: left;
+  color: var(--theme-fg);
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-rule);
+  cursor: pointer;
+}
+
+.theme-option::before {
+  content: "";
+  width: 1em;
+  color: var(--theme-focus);
+}
+
+.theme-option[aria-checked="true"]::before {
+  content: "✓";
+}
+
+.theme-option > :nth-child(2) {
+  color: var(--theme-muted);
+  font-size: 10px;
+}
+
+.theme-swatches {
+  display: flex;
+}
+
+.theme-swatch {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.theme-trigger:focus-visible,
+.theme-option:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .theme-dialog [role="radiogroup"] {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Shared column template for header and every row — this is what keeps the
@@ -92,8 +282,8 @@
 }
 
 .grid-cols.head {
-  color: var(--muted);
-  border-bottom: 1px solid var(--rule);
+  color: var(--theme-muted);
+  border-bottom: 1px solid var(--theme-rule);
   /* Keep the row font-size: the ch-based columns resolve against it, so a
      smaller header font would shrink every column and drift the labels off
      their values. Uppercase + spacing still reads as a header. */
@@ -123,16 +313,43 @@
   top: 0;
   left: 0;
   width: 100%;
-  border-bottom: 1px solid var(--rule);
-  /* Heat tint: alpha scales with the score weight set inline as --w. */
-  background: hsl(var(--accent) / calc(var(--w) * 0.14));
+  border-bottom: 1px solid var(--theme-rule);
+  background: var(--theme-bg);
+}
+
+/* Heat is a non-text signal in the ruled gutter. Its opaque width scales with
+   the score weight set inline as --w, so it never washes beneath story copy. */
+.row::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--w) * 6px);
+  /* Mix the approved heat hue with ordinary foreground so the opaque meter
+     remains a visible non-text boundary on every theme background. */
+  background: color-mix(in srgb, hsl(var(--theme-heat-hsl)) 50%, var(--theme-fg));
+  pointer-events: none;
+}
+
+.row > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* Keyboard cursor: a left bar + stronger tint mark the j/k selection. This is
    the grid's focus indicator (the scroll container holds DOM focus). */
 .row.selected {
-  background: hsl(var(--accent) / 0.22);
-  box-shadow: inset 3px 0 0 var(--link);
+  color: var(--theme-selection-fg);
+  background: var(--theme-selection);
+  box-shadow: inset 3px 0 0 var(--theme-selection-fg);
+}
+
+.row.selected::before {
+  background: var(--theme-selection-fg);
+}
+
+.row.selected :is(.title, .muted, .vel, .ctv, .cmt, .domain.cat-code, .domain.cat-blog) {
+  color: var(--theme-selection-fg);
 }
 
 /* The grid owns keyboard focus but shows it through the selected row, not a
@@ -147,21 +364,17 @@
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--theme-muted);
 }
 
 /* Velocity: warm accent so upward movement reads at a glance. */
-.pct {
-  color: #6b5a99;
-}
-
 .vel {
-  color: #c0562a;
+  color: var(--theme-velocity);
 }
 
 /* Controversy: hot red, a step past velocity's warmth — a flame-war alert. */
 .ctv {
-  color: #cc2f2f;
+  color: var(--theme-controversy);
   font-weight: 700;
 }
 
@@ -178,13 +391,13 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--link);
+  background: var(--theme-link);
 }
 
 .title {
   flex: 1;
   min-width: 0;
-  color: var(--fg);
+  color: var(--theme-fg);
   font-weight: 700;
   text-decoration: none;
   overflow: hidden;
@@ -197,20 +410,20 @@
 .cluster {
   flex: none;
   padding: 0 3px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--theme-rule);
   border-radius: 2px;
-  color: var(--muted);
+  color: var(--theme-muted);
   font-size: 10px;
   line-height: 14px;
 }
 
 .cluster {
-  color: #765300;
-  border-color: #c9a75b;
+  color: var(--theme-velocity);
+  border-color: color-mix(in srgb, var(--theme-velocity) 55%, var(--theme-rule));
   font-weight: 700;
 }
 .title:hover {
-  color: var(--link);
+  color: var(--theme-link);
 }
 
 .domain,
@@ -233,25 +446,25 @@
    cat-commercial stays muted (the neutral default) — tinting the majority
    category would just be noise. */
 .domain.cat-code {
-  color: var(--cat-code);
+  color: var(--theme-domain-code);
 }
 .domain.cat-blog {
-  color: var(--cat-blog);
+  color: var(--theme-domain-blog);
 }
 
 .msg {
   padding: 8px;
-  color: var(--muted);
+  color: var(--theme-muted);
 }
 
 .stale {
-  color: #9a5a00;
+  color: var(--theme-stale);
 }
 
 /* Clickable comment count opens the discussion. */
 .cmt {
   font: inherit;
-  color: var(--link);
+  color: var(--theme-link);
   background: none;
   border: 0;
   cursor: pointer;
@@ -265,7 +478,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--theme-overlay);
 }
 
 .overlay-positioner {
@@ -281,8 +494,8 @@
 .detail {
   width: 100%;
   max-width: 760px;
-  background: var(--bg, #fff);
-  border: 1px solid var(--rule);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
   border-radius: 4px;
   padding: 12px 16px;
 }
@@ -291,7 +504,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--theme-rule);
   padding-bottom: 6px;
 }
 
@@ -299,18 +512,18 @@
   flex: 1;
   font-size: 14px;
   font-weight: 700;
-  color: var(--fg);
+  color: var(--theme-fg);
   text-decoration: none;
 }
 .dtitle:hover {
-  color: var(--link);
+  color: var(--theme-link);
 }
 
 .close {
   font: inherit;
   font-size: 18px;
   line-height: 1;
-  color: var(--muted);
+  color: var(--theme-muted);
   background: none;
   border: 0;
   cursor: pointer;
@@ -328,13 +541,13 @@
   min-height: 28px;
   padding: 3px 0;
   overflow-x: auto;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--theme-rule);
 }
 
 .activity-label {
   align-self: center;
   margin-right: 4px;
-  color: var(--muted);
+  color: var(--theme-muted);
   font-size: 10px;
 }
 
@@ -343,24 +556,24 @@
   width: 4px;
   height: min(calc(var(--n) * 2px), 24px);
   min-height: 2px;
-  background: var(--link);
+  background: var(--theme-link);
 }
 
 .related {
   display: grid;
   gap: 2px;
   padding: 5px 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--theme-rule);
   font-size: 11px;
 }
 
 .related-label {
-  color: var(--muted);
+  color: var(--theme-muted);
   font-size: 10px;
 }
 
 .related a {
-  color: var(--link);
+  color: var(--theme-link);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -388,9 +601,9 @@
 .toggle {
   font: inherit;
   width: 1.4em;
-  color: var(--muted);
+  color: var(--theme-muted);
   background: none;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--theme-rule);
   border-radius: 2px;
   cursor: pointer;
 }
@@ -411,18 +624,5 @@
 .ckids {
   margin-left: 12px;
   padding-left: 8px;
-  border-left: 1px solid var(--rule);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1c1c;
-    --fg: #e6e6e6;
-    --muted: #8a8a8a;
-    --rule: #2a2a2a;
-    --link: #6fb3ff;
-    --cat-code: #a892ff; /* brightened for dark bg */
-    --cat-blog: #4fc98a;
-    background: #131313;
-  }
+  border-left: 1px solid var(--theme-rule);
 }

@@ -10,6 +10,10 @@ import {
 } from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { Dialog } from "@kobalte/core/dialog";
+import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
+import type { ThemeId } from "./theme/themes";
+import { ThemePicker } from "./theme/ThemePicker";
+import "./theme/themes.css";
 import "./app.css";
 
 type Story = {
@@ -187,16 +191,41 @@ function domainCategory(domain: string): string {
 // ponytail: high-water-mark, not per-item read tracking; a story resurfacing
 // under an old id reads as not-new, which is correct — it isn't newly posted.
 const SEEN_KEY = "hnterminal:seen-highwater";
+function safeLocalStorage(): ThemeStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 function loadHighwater(): number {
-  const v = Number(localStorage.getItem(SEEN_KEY));
-  return Number.isFinite(v) ? v : 0;
+  try {
+    const v = Number(safeLocalStorage()?.getItem(SEEN_KEY));
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
+  }
 }
 function persistHighwater(ids: number[]) {
   const max = ids.reduce((m, id) => Math.max(m, id), loadHighwater());
-  localStorage.setItem(SEEN_KEY, String(max));
+  try {
+    safeLocalStorage()?.setItem(SEEN_KEY, String(max));
+  } catch {
+    // Story rendering remains usable when persistence is unavailable.
+  }
 }
 
 export function App() {
+  const storage = safeLocalStorage() ?? { getItem: () => null, setItem: () => undefined };
+  const preference = createThemePreference({ root: document.documentElement, storage });
+  const [theme, setTheme] = createSignal<ThemeId>(preference.current);
+  const [themePickerOpen, setThemePickerOpen] = createSignal(false);
+  const selectTheme = (next: ThemeId) => {
+    preference.select(next);
+    setTheme(next);
+  };
+
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
@@ -273,7 +302,9 @@ export function App() {
   // Grid-level shortcuts. Inert while the discussion is open — Kobalte's Dialog
   // owns the keyboard then (focus trap + Escape); `c` is Detail's own listener.
   const onKey = (e: KeyboardEvent) => {
-    if (selected()) return;
+    if (selected() || themePickerOpen()) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.matches("input, textarea, select, [contenteditable=\"true\"]")) return;
     switch (e.key) {
       case "j":
         move(1);
@@ -293,6 +324,9 @@ export function App() {
       case "]":
         jumpSection(1);
         break;
+      case "t":
+        setThemePickerOpen(true);
+        break;
       default:
         return;
     }
@@ -307,7 +341,10 @@ export function App() {
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px`, "--sbw": `${sbw()}px` }}>
       <header class="topbar">
-        <span class="brand">HNTerminal</span>
+        <span class="brand" aria-label="Hacker News Terminal">
+          <span class="brand-mark" aria-hidden="true">Y</span>
+          <span class="brand-wordmark">HACKER NEWS TERMINAL</span>
+        </span>
         <nav class="tabs" role="tablist">
           <For each={SECTIONS}>
             {(s) => (
@@ -323,6 +360,12 @@ export function App() {
             )}
           </For>
         </nav>
+        <ThemePicker
+          open={themePickerOpen()}
+          current={theme()}
+          onOpenChange={setThemePickerOpen}
+          onSelect={selectTheme}
+        />
       </header>
       <nav class="topics" aria-label="Filter by topic">
         <button class="topic" classList={{ active: topic() === "" }} onClick={() => setTopic("")}>
