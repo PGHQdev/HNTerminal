@@ -25,6 +25,11 @@ test("loads sections, opens a story, and collapses a comment thread", async ({ p
     contentType: "image/svg+xml",
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
   }));
+  await page.route("**/api/topics/*", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: "[]",
+  }));
   await page.goto("/");
   await expect(page.getByText("HACKER NEWS TERMINAL")).toBeVisible();
   await expect(page.locator(".row").first()).toBeVisible({ timeout: 30_000 });

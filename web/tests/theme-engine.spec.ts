@@ -37,6 +37,9 @@ test.beforeEach(async ({ page }) => {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
     }),
   );
+  await page.route("**/api/topics/*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
 });
 
 test("applies a valid saved theme during boot", async ({ page }) => {
@@ -130,7 +133,8 @@ test("theme changes preserve section, cursor, and scroll position", async ({ pag
   await page.locator(".scroll").evaluate((element) => { element.scrollTop = 440; });
   const target = page.getByRole("option").filter({ hasText: "Theme engine story 23" });
   await expect(target).toBeVisible();
-  await target.click();
+  // Click the rank cell — the title is an external link and a row click would navigate away.
+  await target.locator(".rank").click();
   const before = await page.locator(".scroll").evaluate((element) => element.scrollTop);
   await page.keyboard.press("t");
   await page.getByRole("radio", { name: /Sakura/ }).click();
@@ -409,6 +413,18 @@ const THEME_CONTRACT = [
   },
 ] as const;
 
+// Browsers serialize custom properties differently from source CSS
+// (url quotes dropped, trailing zeros in alpha stripped). Compare normalized forms.
+function normalizeToken(value: string): string {
+  return value
+    .trim()
+    .replace(/url\(\s*['"]([^'"\)]+)['"]\s*\)/gi, "url($1)")
+    .replace(/\/\s*(0?\.\d+)/g, (_match, frac: string) => {
+      const normalized = String(parseFloat(frac.startsWith(".") ? `0${frac}` : frac)).replace(/^0/, "");
+      return `/ ${normalized}`;
+    });
+}
+
 test("every theme selector exposes the exact 20-token semantic contract", async ({ page }) => {
   await page.goto("/");
   const contractNames = Object.keys(THEME_CONTRACT[0].tokens);
@@ -439,7 +455,7 @@ test("every theme selector exposes the exact 20-token semantic contract", async 
     }, Object.keys(theme.tokens));
     expect(Object.keys(actual), `${theme.id} token count`).toHaveLength(20);
     for (const [name, expected] of Object.entries(theme.tokens)) {
-      expect(actual[name], `${theme.id} ${name}`).toBe(expected);
+      expect(normalizeToken(actual[name]), `${theme.id} ${name}`).toBe(normalizeToken(expected));
     }
   }
 });
