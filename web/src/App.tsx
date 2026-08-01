@@ -12,6 +12,7 @@ import { createVirtualizer } from "@tanstack/solid-virtual";
 import { Dialog } from "@kobalte/core/dialog";
 import { createThemePreference } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
+import { ThemePicker } from "./theme/ThemePicker";
 import "./app.css";
 
 type Story = {
@@ -265,7 +266,9 @@ export function App() {
   // Grid-level shortcuts. Inert while the discussion is open — Kobalte's Dialog
   // owns the keyboard then (focus trap + Escape); `c` is Detail's own listener.
   const onKey = (e: KeyboardEvent) => {
-    if (selected()) return;
+    if (selected() || themePickerOpen()) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.matches("input, textarea, select, [contenteditable=\"true\"]")) return;
     switch (e.key) {
       case "j":
         move(1);
@@ -284,6 +287,9 @@ export function App() {
         break;
       case "]":
         jumpSection(1);
+        break;
+      case "t":
+        setThemePickerOpen(true);
         break;
       default:
         return;
@@ -315,6 +321,12 @@ export function App() {
             )}
           </For>
         </nav>
+        <ThemePicker
+          open={themePickerOpen()}
+          current={theme()}
+          onOpenChange={setThemePickerOpen}
+          onSelect={selectTheme}
+        />
       </header>
       <div class="grid-cols head">
         <span class="num">#</span>

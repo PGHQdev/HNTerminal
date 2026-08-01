@@ -69,6 +69,113 @@
   border-bottom-color: var(--link);
 }
 
+.theme-trigger {
+  margin-left: auto;
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--theme-fg);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.theme-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--theme-overlay);
+}
+
+.theme-positioner {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 12px;
+  overflow-y: auto;
+}
+
+.theme-dialog {
+  width: min(680px, calc(100vw - 24px));
+  margin: auto 0;
+  padding: 16px;
+  color: var(--theme-fg);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 4px;
+}
+
+.theme-dialog [role="radiogroup"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.theme-group {
+  display: grid;
+  gap: 4px;
+}
+
+.theme-group h3 {
+  color: var(--theme-muted);
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.theme-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 6px;
+  font: inherit;
+  text-align: left;
+  color: var(--theme-fg);
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-rule);
+  cursor: pointer;
+}
+
+.theme-option::before {
+  content: "";
+  width: 1em;
+  color: var(--theme-focus);
+}
+
+.theme-option[aria-checked="true"]::before {
+  content: "✓";
+}
+
+.theme-option > :nth-child(2) {
+  color: var(--theme-muted);
+  font-size: 10px;
+}
+
+.theme-swatches {
+  display: flex;
+}
+
+.theme-swatch {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.theme-trigger:focus-visible,
+.theme-option:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .theme-dialog [role="radiogroup"] {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Shared column template for header and every row — this is what keeps the
    columns aligned once rows are absolutely positioned by the virtualizer. */
 .grid-cols {
