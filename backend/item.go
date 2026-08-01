@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -66,8 +67,16 @@ type ItemDetail struct {
 	// Controversy here is richer than the grid's: it's the comments-to-points
 	// ratio plus the reply-chain-depth nudge, which the grid can't compute
 	// because only this endpoint walks the tree ("the server thinks").
-	Controversy float64 `json:"controversy"`
-	Truncated   bool    `json:"truncated,omitempty"`
+	Controversy float64          `json:"controversy"`
+	Activity    []ActivityBucket `json:"activity,omitempty"`
+	Truncated   bool             `json:"truncated,omitempty"`
+}
+
+// ActivityBucket summarizes comments created during one UTC hour. It is a
+// server-derived signal from the fetched comment tree; the client only renders it.
+type ActivityBucket struct {
+	Start int64 `json:"start"`
+	Count int   `json:"count"`
 }
 
 // treeStats walks the assembled comment tree once for its total node count and
@@ -90,6 +99,30 @@ func treeStats(comments []*Comment) (count, depth int) {
 // the depth nudge visibly under-reads real flame wars.
 func detailControversy(points, count, depth int) float64 {
 	return controversy(points, count) + float64(max(0, depth-6))*0.1
+}
+
+func activityTimeline(comments []*Comment) []ActivityBucket {
+	buckets := make(map[int64]int)
+	var walk func([]*Comment)
+	walk = func(nodes []*Comment) {
+		for _, c := range nodes {
+			if c.Time > 0 {
+				buckets[c.Time/3600*3600]++
+			}
+			walk(c.Children)
+		}
+	}
+	walk(comments)
+	starts := make([]int64, 0, len(buckets))
+	for start := range buckets {
+		starts = append(starts, start)
+	}
+	sort.Slice(starts, func(i, j int) bool { return starts[i] < starts[j] })
+	out := make([]ActivityBucket, 0, len(starts))
+	for _, start := range starts {
+		out = append(out, ActivityBucket{Start: start, Count: buckets[start]})
+	}
+	return out
 }
 
 func fetchAlgoliaItem(ctx context.Context, id int) (*algoliaItem, error) {
@@ -191,10 +224,11 @@ func assembleItem(ctx context.Context, c *cache, id int) (ItemDetail, error) {
 	}
 	comments, truncated := toCommentsBounded(it.Children)
 	count, depth := treeStats(comments)
-	detail := ItemDetail{ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points, By: it.Author, Author: author, Comments: comments, Controversy: detailControversy(it.Points, count, depth), Truncated: truncated}
+	detail := ItemDetail{ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points, By: it.Author, Author: author, Comments: comments, Controversy: detailControversy(it.Points, count, depth), Activity: activityTimeline(comments), Truncated: truncated}
 	for {
 		count, depth = treeStats(detail.Comments)
 		detail.Controversy = detailControversy(it.Points, count, depth)
+		detail.Activity = activityTimeline(detail.Comments)
 		b, marshalErr := json.Marshal(detail)
 		if marshalErr != nil {
 			return ItemDetail{}, marshalErr

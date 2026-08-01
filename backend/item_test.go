@@ -1,6 +1,22 @@
 package main
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
+
+func TestActivityTimelineBucketsAndSortsCommentTimes(t *testing.T) {
+	comments := []*Comment{
+		{Time: 7_500, Children: []*Comment{{Time: 7_201}}},
+		{Time: 3_601},
+		{Time: 0},
+	}
+	got := activityTimeline(comments)
+	want := []ActivityBucket{{Start: 3_600, Count: 1}, {Start: 7_200, Count: 2}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("activityTimeline() = %#v, want %#v", got, want)
+	}
+}
 
 func TestDetailControversy(t *testing.T) {
 	// A shallow tree: 3 nodes, depth 2, no depth nudge (depth <= 6).

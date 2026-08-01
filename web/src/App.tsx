@@ -36,6 +36,8 @@ type Comment = {
   children: Comment[];
 };
 
+type ActivityBucket = { start: number; count: number };
+
 type ItemDetail = {
   id: number;
   title: string;
@@ -45,6 +47,7 @@ type ItemDetail = {
   author: { id: string; created: number; karma: number };
   comments: Comment[];
   controversy: number;
+  activity?: ActivityBucket[];
   truncated?: boolean;
 };
 
@@ -61,6 +64,10 @@ async function fetchItem(id: number): Promise<ItemDetail> {
 
 function fmtDate(unixSeconds: number): string {
   return unixSeconds ? new Date(unixSeconds * 1000).toLocaleDateString() : "?";
+}
+
+function fmtBucket(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric" });
 }
 
 // Tree-shape summary: total comments, max nesting depth, and widest branching
@@ -494,6 +501,20 @@ function Detail(props: { story: Story; onClose: () => void }) {
                       <span class="stale"> · comments truncated at safety limit</span>
                     </Show>
                   </div>
+                  <Show when={(d().activity?.length ?? 0) > 0}>
+                    <div class="activity" aria-label="Comment activity by hour">
+                      <span class="activity-label">activity</span>
+                      <For each={d().activity}>
+                        {(bucket) => (
+                          <span
+                            class="activity-bar"
+                            title={`${fmtBucket(bucket.start)}: ${bucket.count} comments`}
+                            style={{ "--n": String(bucket.count) }}
+                          />
+                        )}
+                      </For>
+                    </div>
+                  </Show>
                   <div class="thread">
                     <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
                   </div>
