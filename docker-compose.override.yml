@@ -9,12 +9,7 @@ services:
     volumes:
       - ./.local/data:/data
       - ./.local/backups:/backups
-
-  caddy:
-    ports: !override
-      - "8080:80"
-    environment:
-      HNTERMINAL_DOMAIN: ":80"
-    volumes:
-      - ./.local/caddy-data:/data
-      - ./.local/caddy-config:/config
+    ports:
+      - "8080:8080"
+    # Local development does not need the host's shared edge network.
+    networks: !reset []

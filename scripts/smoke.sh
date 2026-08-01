@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-BASE_URL="${BASE_URL:-http://localhost:8080}"
+: "${BASE_URL:?set BASE_URL to the deployed HTTPS origin}"
 curl_args=""
-if [ "${CURL_INSECURE:-0}" = "1" ] || printf '%s' "$BASE_URL" | grep -q '^https://'; then
+if [ "${CURL_INSECURE:-0}" = "1"; then
 	curl_args="-k"
 fi
 curl $curl_args -fsS "$BASE_URL/healthz" >/dev/null

@@ -15,6 +15,11 @@ services:
     depends_on:
       redis:
         condition: service_started
+    networks:
+      default: {}
+      caddy-edge:
+        aliases:
+          - hnterminal-backend
     mem_limit: 256m
     security_opt:
       - no-new-privileges:true
@@ -40,36 +45,6 @@ services:
       timeout: 3s
       retries: 3
     restart: unless-stopped
-
-  caddy:
-    build:
-      context: .
-      dockerfile: web/Dockerfile
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      HNTERMINAL_DOMAIN: "${HNTERMINAL_DOMAIN:-hnterminal.com}"
-    volumes:
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      - backend
-    mem_limit: 128m
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    cap_add: [NET_BIND_SERVICE]
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://backend:8080/healthz && wget -q -O /dev/null http://backend:8080/readyz"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-    restart: unless-stopped
-
-volumes:
-  caddy-data:
-  caddy-config:
 
 networks:
   caddy-edge:

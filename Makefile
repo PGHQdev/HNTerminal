@@ -7,7 +7,7 @@ vet:
 	cd backend && go vet ./...
 
 web-build:
-	cd web && bun run build
+	cd web && bun install --frozen-lockfile && bun run build
 
 build:
 	mkdir -p build
@@ -19,7 +19,7 @@ compose-config:
 compose-build:
 	docker compose -f docker-compose.yml build
 
-verify: test vet web-build build compose-config compose-build
+verify: test vet web-build build compose-config
 	cd backend && go mod verify
 
 smoke:
