@@ -175,10 +175,30 @@ test("Classic uses the locked brand treatment", async ({ page }) => {
   expect(wordmark).toBe("rgb(36, 22, 13)");
 });
 
+test("Classic inactive tabs stay readable on the orange masthead", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "classic"));
+  await page.goto("/");
+  const colors = await page.locator(".topbar").evaluate((topbar) => {
+    const tab = topbar.querySelector(".tab:not(.active)")!;
+    return {
+      foreground: getComputedStyle(tab).color,
+      background: getComputedStyle(topbar).backgroundColor,
+    };
+  });
+  expect(contrast(colors.foreground, colors.background)).toBeGreaterThanOrEqual(4.5);
+});
+
 test("Kanagawa loads readable pixel artwork and keeps selection opaque", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "kanagawa-wave"));
   await page.goto("/");
-  await expect(page.locator(".app")).toHaveCSS("background-image", /kanagawa-wave\.png/);
+  const artwork = await page.locator(".app").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { image: style.backgroundImage, size: style.backgroundSize };
+  });
+  expect(artwork.image).toMatch(/kanagawa-wave\.png/);
+  expect(artwork.size).toBe("cover");
+  const rowBackground = await page.locator(".row:not(.selected)").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(rowBackground).toBe("rgba(0, 0, 0, 0)");
   const selectedBackground = await page.locator(".row.selected").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(selectedBackground).toBe("rgb(12, 50, 111)");
 
@@ -207,6 +227,42 @@ test("Kanagawa loads readable pixel artwork and keeps selection opaque", async (
     return minimum;
   });
   expect(minimumContrast).toBeGreaterThanOrEqual(4.5);
+});
+
+test("Akihabara keeps its glow scoped to the mark and focused trigger", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "akihabara"));
+  await page.goto("/");
+  const glow = await page.evaluate(() => {
+    const mark = document.querySelector(".brand-mark")!;
+    const trigger = document.querySelector(".theme-trigger") as HTMLElement;
+    trigger.focus();
+    return {
+      markTextShadow: getComputedStyle(mark).textShadow,
+      triggerBoxShadow: getComputedStyle(trigger).boxShadow,
+    };
+  });
+  expect(glow.markTextShadow).not.toBe("none");
+  expect(glow.triggerBoxShadow).not.toBe("none");
+});
+
+test("narrow masthead keeps brand on one line and theme trigger in viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "classic"));
+  await page.goto("/");
+  const geometry = await page.evaluate(() => {
+    const brand = document.querySelector(".brand")!.getBoundingClientRect();
+    const trigger = document.querySelector(".theme-trigger")!.getBoundingClientRect();
+    const topbar = document.querySelector(".topbar")!.getBoundingClientRect();
+    return {
+      brandHeight: brand.height,
+      triggerRight: trigger.right,
+      topbarHeight: topbar.height,
+      viewportWidth: window.innerWidth,
+    };
+  });
+  expect(geometry.brandHeight).toBeLessThanOrEqual(24);
+  expect(geometry.triggerRight).toBeLessThanOrEqual(geometry.viewportWidth);
+  expect(geometry.topbarHeight).toBeLessThan(70);
 });
 
 const THEME_CONTRACT = [
