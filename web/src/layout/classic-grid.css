@@ -1,0 +1,167 @@
+/* Classic Grid layout — column template, title composition, heat gutter.
+   Heat max width must stay in sync with HEAT_MAX_PX in atoms/HeatMeter.ts (14). */
+
+.grid-cols {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 4ch 15ch;
+  gap: 8px;
+  align-items: center;
+  padding: 0 8px;
+  height: var(--row-h);
+  line-height: var(--row-h);
+}
+
+.grid-cols.head {
+  color: var(--theme-muted);
+  border-bottom: 1px solid var(--theme-rule);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding-right: calc(8px + var(--sbw, 0px));
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+}
+
+.scroll:focus {
+  outline: none;
+}
+
+.rows {
+  position: relative;
+  width: 100%;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-bottom: 1px solid var(--theme-rule);
+  background: var(--theme-bg);
+}
+
+.row.heat-meter::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--w) * 14px);
+  background: color-mix(in srgb, hsl(var(--theme-heat-hsl)) 50%, var(--theme-fg));
+  pointer-events: none;
+}
+
+.row > * {
+  position: relative;
+  z-index: 1;
+}
+
+.row.selected {
+  color: var(--theme-selection-fg);
+  background: var(--theme-selection);
+  box-shadow: inset 3px 0 0 var(--theme-selection-fg);
+}
+
+.row.selected.heat-meter::before {
+  background: var(--theme-selection-fg);
+}
+
+.row.selected :is(.title, .muted, .vel, .cmt, .domain.cat-code, .domain.cat-blog) {
+  color: var(--theme-selection-fg);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--theme-muted);
+}
+
+.vel {
+  color: var(--theme-velocity);
+}
+
+.title-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.newdot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--theme-link);
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--theme-fg);
+  font-weight: 700;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title:hover {
+  color: var(--theme-link);
+}
+
+.tag,
+.cluster {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+  color: var(--theme-muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.cluster {
+  color: var(--theme-velocity);
+  border-color: color-mix(in srgb, var(--theme-velocity) 55%, var(--theme-rule));
+  font-weight: 700;
+}
+
+.domain {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.favicon {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  object-fit: contain;
+}
+
+.domain.cat-code {
+  color: var(--theme-domain-code);
+}
+
+.domain.cat-blog {
+  color: var(--theme-domain-blog);
+}
+
+.cmt {
+  font: inherit;
+  color: var(--theme-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.cmt:hover {
+  text-decoration: underline;
+}

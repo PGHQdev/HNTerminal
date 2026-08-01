@@ -162,7 +162,7 @@ test("heat uses an opaque gutter meter without changing row backgrounds", async 
   expect(rendered.meterBackground).toMatch(/^color\(srgb /);
   expect(rendered.meterPosition).toBe("absolute");
   expect(Number.parseFloat(rendered.meterWidth)).toBeGreaterThan(0);
-  expect(Number.parseFloat(rendered.meterWidth)).toBeLessThanOrEqual(6);
+  expect(Number.parseFloat(rendered.meterWidth)).toBeLessThanOrEqual(14);
 
   const selected = await page.locator(".row.selected").evaluate((row) => {
     const style = getComputedStyle(row);

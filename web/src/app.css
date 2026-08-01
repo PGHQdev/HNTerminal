@@ -269,189 +269,6 @@ body {
   }
 }
 
-/* Shared column template for header and every row — this is what keeps the
-   columns aligned once rows are absolutely positioned by the virtualizer. */
-.grid-cols {
-  display: grid;
-  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 5ch 5ch 4ch 15ch 12ch;
-  gap: 8px;
-  align-items: center;
-  padding: 0 8px;
-  height: var(--row-h);
-  line-height: var(--row-h);
-}
-
-.grid-cols.head {
-  color: var(--theme-muted);
-  border-bottom: 1px solid var(--theme-rule);
-  /* Keep the row font-size: the ch-based columns resolve against it, so a
-     smaller header font would shrink every column and drift the labels off
-     their values. Uppercase + spacing still reads as a header. */
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  /* Match the width the scrollbar steals from the rows below, so header labels
-     sit over their values too. --sbw is measured in App.tsx. */
-  padding-right: calc(8px + var(--sbw, 0px));
-}
-
-.scroll {
-  flex: 1;
-  overflow-y: auto;
-  /* Kill the rubber-band bounce: pulling down at the top would drag the rows
-     away from the pinned header above, opening a momentary gap between the
-     header and record 1. This also disables mobile pull-to-refresh. */
-  overscroll-behavior-y: none;
-}
-
-.rows {
-  position: relative;
-  width: 100%;
-}
-
-.row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  border-bottom: 1px solid var(--theme-rule);
-  background: var(--theme-bg);
-}
-
-/* Heat is a non-text signal in the ruled gutter. Its opaque width scales with
-   the score weight set inline as --w, so it never washes beneath story copy. */
-.row::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 0 auto 0 0;
-  width: calc(var(--w) * 6px);
-  /* Mix the approved heat hue with ordinary foreground so the opaque meter
-     remains a visible non-text boundary on every theme background. */
-  background: color-mix(in srgb, hsl(var(--theme-heat-hsl)) 50%, var(--theme-fg));
-  pointer-events: none;
-}
-
-.row > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* Keyboard cursor: a left bar + stronger tint mark the j/k selection. This is
-   the grid's focus indicator (the scroll container holds DOM focus). */
-.row.selected {
-  color: var(--theme-selection-fg);
-  background: var(--theme-selection);
-  box-shadow: inset 3px 0 0 var(--theme-selection-fg);
-}
-
-.row.selected::before {
-  background: var(--theme-selection-fg);
-}
-
-.row.selected :is(.title, .muted, .vel, .ctv, .cmt, .domain.cat-code, .domain.cat-blog) {
-  color: var(--theme-selection-fg);
-}
-
-/* The grid owns keyboard focus but shows it through the selected row, not a
-   ring on the scroll box. */
-.scroll:focus {
-  outline: none;
-}
-
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.muted {
-  color: var(--theme-muted);
-}
-
-/* Velocity: warm accent so upward movement reads at a glance. */
-.vel {
-  color: var(--theme-velocity);
-}
-
-/* Controversy: hot red, a step past velocity's warmth — a flame-war alert. */
-.ctv {
-  color: var(--theme-controversy);
-  font-weight: 700;
-}
-
-/* Title cell wraps the new-dot + link as one grid item; min-width:0 lets the
-   link's ellipsis kick in inside the flex row. */
-.title-cell {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.newdot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--theme-link);
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-  color: var(--theme-fg);
-  font-weight: 700;
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Inferred server-side tags are compact labels, not decorative chrome. */
-.tag,
-.cluster {
-  flex: none;
-  padding: 0 3px;
-  border: 1px solid var(--theme-rule);
-  border-radius: 2px;
-  color: var(--theme-muted);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.cluster {
-  color: var(--theme-velocity);
-  border-color: color-mix(in srgb, var(--theme-velocity) 55%, var(--theme-rule));
-  font-weight: 700;
-}
-.title:hover {
-  color: var(--theme-link);
-}
-
-.domain,
-.by {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Favicon sits inline before the domain; a failed load hides itself (App.tsx). */
-.favicon {
-  width: 13px;
-  height: 13px;
-  margin-right: 4px;
-  vertical-align: -2px;
-  object-fit: contain;
-}
-
-/* Domain category tint. Two-class specificity so it beats .muted.
-   cat-commercial stays muted (the neutral default) — tinting the majority
-   category would just be noise. */
-.domain.cat-code {
-  color: var(--theme-domain-code);
-}
-.domain.cat-blog {
-  color: var(--theme-domain-blog);
-}
-
 .msg {
   padding: 8px;
   color: var(--theme-muted);
@@ -461,16 +278,15 @@ body {
   color: var(--theme-stale);
 }
 
-/* Clickable comment count opens the discussion. */
-.cmt {
-  font: inherit;
-  color: var(--theme-link);
-  background: none;
-  border: 0;
-  cursor: pointer;
+.by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cmt:hover {
-  text-decoration: underline;
+
+.ctv {
+  color: var(--theme-controversy);
+  font-weight: 700;
 }
 
 /* Detail overlay — Kobalte Dialog is headless, so these are our own classes:

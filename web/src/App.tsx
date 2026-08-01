@@ -8,30 +8,16 @@ import {
   For,
   Show,
 } from "solid-js";
-import { createVirtualizer } from "@tanstack/solid-virtual";
 import { Dialog } from "@kobalte/core/dialog";
+import { ClassicGrid, type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
+import { ROW_H } from "./layout/columns";
+import { fmtAge } from "./layout/format";
+import type { Story } from "./layout/types";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import "./theme/themes.css";
 import "./app.css";
-
-type Story = {
-  id: number;
-  title: string;
-  url?: string;
-  score: number;
-  descendants: number;
-  by: string;
-  time: number;
-  type: string;
-  velocity: number;
-  heat: number;
-  controversy: number;
-  tags?: string[];
-  cluster_size?: number;
-  percentile?: number;
-};
 
 type Comment = {
   id: number;
@@ -100,10 +86,6 @@ function shape(comments: Comment[]): {
   return { count, depth, branch };
 }
 
-// Row height in px — single source for both the virtualizer's size estimate
-// and the CSS grid row height (injected as --row-h), so they can't desync.
-const ROW_H = 22;
-
 // Fixed enumeration — mirrors the backend section table (a small stable set,
 // not worth an endpoint just to fetch six constants).
 const SECTIONS = [
@@ -128,61 +110,6 @@ async function fetchSection(key: string): Promise<SectionPayload> {
     throw new Error(body?.message ?? `section/${key}: ${res.status}`);
   }
   return { stories: await res.json(), stale: res.headers.get("X-HNTerminal-Stale") === "true" };
-}
-
-function hostname(url?: string): string {
-  if (!url) return "";
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "";
-  }
-}
-
-// Points/hour, shown only once it's meaningful. ▲ marks upward movement.
-function fmtVel(v: number): string {
-  return v >= 0.5 ? `${Math.round(v)}▲` : "";
-}
-
-// Controversy (comments-to-points ratio), shown only past the flame-war
-// threshold: a ratio of 1 means comments equal points, above it comments win.
-// The detail view's controversy is richer — the backend folds reply-chain depth
-// in there, where it walks the tree — so the same story can read higher open.
-function fmtCtv(c: number): string {
-  return c >= 1 ? c.toFixed(1) : "";
-}
-
-function age(unixSeconds: number): string {
-  const s = Math.max(0, Date.now() / 1000 - unixSeconds);
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
-}
-
-// Score weight (0–1) drives the row's heat tint, so a 1000-point story never
-// reads identically to a 2-point one. Logarithmic: the low end still separates.
-function weight(score: number): number {
-  return Math.min(1, Math.log10(Math.max(1, score)) / 3);
-}
-
-// Domain category → a color class, so code / blog / commercial hosts read
-// apart at a glance. Client-side chrome; the server ships the raw domain.
-const BLOG_HOSTS = [
-  "substack.com",
-  "medium.com",
-  "wordpress.com",
-  "blogspot.com",
-  "dev.to",
-  "ghost.io",
-  "hashnode.dev",
-];
-function domainCategory(domain: string): string {
-  if (!domain) return "";
-  if (domain === "github.com" || domain === "gitlab.com" || domain.endsWith(".github.io"))
-    return "code";
-  if (domain.endsWith(".blog") || BLOG_HOSTS.some((h) => domain === h || domain.endsWith("." + h)))
-    return "blog";
-  return "commercial";
 }
 
 // New/unread, per device, no server state (localStorage only). HN item ids
@@ -260,39 +187,13 @@ export function App() {
     setTopic("");
   });
 
-  let scrollRef: HTMLDivElement | undefined;
-  const virt = createVirtualizer({
-    get count() {
-      return rows().length;
-    },
-    getScrollElement: () => scrollRef ?? null,
-    estimateSize: () => ROW_H,
-    overscan: 12,
-  });
-
-  // The rows scroll inside a container with a scrollbar; the header sits outside
-  // it. Reserve the scrollbar's width on the header (as --sbw) so the flexible
-  // title column matches and the fixed columns line up. Re-measured on load and
-  // resize; 0 for overlay scrollbars (which take no layout width).
-  const [sbw, setSbw] = createSignal(0);
-  const measureSbw = () =>
-    scrollRef && setSbw(scrollRef.offsetWidth - scrollRef.clientWidth);
-  createEffect(() => {
-    rows(); // re-measure once rows exist and the scrollbar appears
-    requestAnimationFrame(measureSbw);
-  });
-  onMount(() => {
-    window.addEventListener("resize", measureSbw);
-    onCleanup(() => window.removeEventListener("resize", measureSbw));
-  });
+  let gridHandle: ClassicGridHandle | undefined;
 
   const move = (delta: number) =>
     setCursor((c) => {
       const n = rows().length;
       if (n === 0) return 0;
-      const next = Math.max(0, Math.min(n - 1, c + delta));
-      virt.scrollToIndex(next); // keep the cursor row on-screen
-      return next;
+      return Math.max(0, Math.min(n - 1, c + delta));
     });
   const jumpSection = (delta: number) => {
     const i = SECTIONS.findIndex((s) => s.key === section());
@@ -334,12 +235,11 @@ export function App() {
   };
   onMount(() => {
     window.addEventListener("keydown", onKey);
-    scrollRef?.focus(); // give the grid a focus home so shortcuts read as "here"
   });
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (
-    <main class="app" style={{ "--row-h": `${ROW_H}px`, "--sbw": `${sbw()}px` }}>
+    <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
       <header class="topbar">
         <span class="brand" aria-label="Hacker News Terminal">
           <span class="brand-mark" aria-hidden="true">Y</span>
@@ -379,18 +279,6 @@ export function App() {
           )}
         </For>
       </nav>
-      <div class="grid-cols head">
-        <span class="num">#</span>
-        <span>title</span>
-        <span class="num">pts</span>
-        <span class="num">pct</span>
-        <span class="num">vel</span>
-        <span class="num">cmt</span>
-        <span class="num">ctv</span>
-        <span class="num">age</span>
-        <span>domain</span>
-        <span>by</span>
-      </div>
 
       <Show when={stories.error}>
         <p class="msg">Failed to load: {String(stories.error)}</p>
@@ -405,100 +293,16 @@ export function App() {
         <p class="msg">No stories in this section.</p>
       </Show>
 
-      <div
-        ref={scrollRef}
-        class="scroll"
-        tabindex="0"
-        role="listbox"
-        aria-label="Stories — j/k to move, a to open, [ ] to switch section"
-      >
-        <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
-          <For each={virt.getVirtualItems()}>
-            {(vi) => {
-              // Read the row's data reactively: the virtualizer only recomputes
-              // getVirtualItems() on count/scroll changes, so on a same-length
-              // section switch <For> reuses this item and never re-runs. Binding
-              // through accessors keeps the cells live; Show guards the transient
-              // frame where a shrinking list leaves this index past the data.
-              const s = () => rows()[vi.index];
-              return (
-                <Show when={s()}>
-                  {(story) => {
-                    const dom = () => hostname(story().url);
-                    const cat = () => domainCategory(dom());
-                    return (
-                      <div
-                        class="grid-cols row"
-                        role="option"
-                        aria-selected={vi.index === cursor()}
-                        classList={{ selected: vi.index === cursor() }}
-                        onClick={() => setCursor(vi.index)}
-                        style={{
-                          transform: `translateY(${vi.start}px)`,
-                          "--w": String(weight(story().score)),
-                        }}
-                      >
-                        <span class="num rank">{vi.index + 1}</span>
-                        <span class="title-cell">
-                          <Show when={isNew(story().id)}>
-                            <span class="newdot" title="New since your last visit" />
-                          </Show>
-                          <a
-                            class="title"
-                            href={
-                              story().url ??
-                              `https://news.ycombinator.com/item?id=${story().id}`
-                            }
-                          >
-                            {story().title}
-                          </a>
-                          <For each={story().tags ?? []}>
-                            {(tag) => <span class="tag">{tag}</span>}
-                          </For>
-                          <Show when={(story().cluster_size ?? 0) > 1}>
-                            <span class="cluster" title={`${story().cluster_size} near-duplicate submissions`}>
-                              ×{story().cluster_size}
-                            </span>
-                          </Show>
-                        </span>
-                        <span class="num">{story().score}</span>
-                        <span class="num pct" title="Score percentile in the latest poll corpus">
-                          <Show when={story().percentile}>{(p) => `p${p()}`}</Show>
-                        </span>
-                        <span class="num vel">{fmtVel(story().velocity)}</span>
-                        <button
-                          class="num cmt"
-                          title="Open discussion"
-                          onClick={() => setSelected(story())}
-                        >
-                          {story().descendants}
-                        </button>
-                        <span class="num ctv" title="Comments-to-points ratio">
-                          {fmtCtv(story().controversy)}
-                        </span>
-                        <span class="num muted">{age(story().time)}</span>
-                        <span class="domain muted" classList={{ [`cat-${cat()}`]: !!cat() }}>
-                          <Show when={dom()}>
-                            <img
-                              class="favicon"
-                              src={`/api/favicon/${dom()}`}
-                              alt=""
-                              loading="lazy"
-                              onError={(e) => (e.currentTarget.style.display = "none")}
-                            />
-                          </Show>
-                          {dom()}
-                        </span>
-                        <span class="by muted">{story().by}</span>
-                      </div>
-                    );
-                  }}
-                </Show>
-              );
-            }}
-          </For>
-        </div>
-      </div>
+      <ClassicGrid
+        rows={rows()}
+        cursor={cursor()}
+        onCursor={setCursor}
+        onOpen={setSelected}
+        isNew={isNew}
+        onReady={(handle) => {
+          gridHandle = handle;
+        }}
+      />
 
       <Show when={selected()}>
         {(s) => (
@@ -506,7 +310,7 @@ export function App() {
             story={s()}
             onClose={() => {
               setSelected(null);
-              scrollRef?.focus(); // land back on the grid, not the body
+              gridHandle?.focus();
             }}
           />
         )}
@@ -671,7 +475,7 @@ function CommentNode(props: { c: Comment }) {
           {collapsed() ? "+" : "−"}
         </button>
         <span class="cby">{props.c.by}</span>
-        <span class="cage muted">{age(props.c.time)}</span>
+        <span class="cage muted">{fmtAge(props.c.time)}</span>
         <Show when={collapsed() && kids().length > 0}>
           <span class="muted"> ({hidden()} hidden)</span>
         </Show>
