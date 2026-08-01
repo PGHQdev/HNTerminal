@@ -24,6 +24,7 @@ type Story = {
   velocity: number;
   heat: number;
   controversy: number;
+  tags?: string[];
 };
 
 type Comment = {
@@ -370,6 +371,9 @@ export function App() {
                           >
                             {story().title}
                           </a>
+                          <For each={story().tags ?? []}>
+                            {(tag) => <span class="tag">{tag}</span>}
+                          </For>
                         </span>
                         <span class="num">{story().score}</span>
                         <span class="num vel">{fmtVel(story().velocity)}</span>

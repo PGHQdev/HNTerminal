@@ -168,12 +168,25 @@
 }
 
 .title {
+  flex: 1;
+  min-width: 0;
   color: var(--fg);
   font-weight: 700;
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Inferred server-side tags are compact labels, not decorative chrome. */
+.tag {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 14px;
 }
 .title:hover {
   color: var(--link);

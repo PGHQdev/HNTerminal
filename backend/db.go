@@ -57,6 +57,12 @@ CREATE TABLE IF NOT EXISTS score_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_snapshots_story_time ON score_snapshots(story_id, captured_at);
+CREATE TABLE IF NOT EXISTS story_tags (
+  story_id INTEGER NOT NULL,
+  tag      TEXT NOT NULL,
+  PRIMARY KEY (story_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag);
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
   applied_at INTEGER NOT NULL
@@ -130,7 +136,39 @@ ON CONFLICT(id) DO UPDATE SET
 	_, err = db.Exec(
 		`INSERT INTO score_snapshots (story_id, score, comment_count, captured_at) VALUES (?, ?, ?, ?)`,
 		s.ID, s.Score, s.Descendants, now)
-	return err
+	if err != nil {
+		return err
+	}
+	return replaceStoryTags(db, s)
+}
+
+func replaceStoryTags(db execer, s Story) error {
+	if _, err := db.Exec(`DELETE FROM story_tags WHERE story_id = ?`, s.ID); err != nil {
+		return err
+	}
+	for _, tag := range inferTags(s.Title, s.Text) {
+		if _, err := db.Exec(`INSERT INTO story_tags (story_id, tag) VALUES (?, ?)`, s.ID, tag); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func storyTags(db *sql.DB, storyID int) ([]string, error) {
+	rows, err := db.Query(`SELECT tag FROM story_tags WHERE story_id = ? ORDER BY tag`, storyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tags []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		tags = append(tags, tag)
+	}
+	return tags, rows.Err()
 }
 
 func pruneSnapshots(db *sql.DB, now int64) (int64, error) {

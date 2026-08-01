@@ -198,6 +198,12 @@ func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]by
 func enrichStories(db *sql.DB, stories []Story, now int64) {
 	for i := range stories {
 		stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
+		tags, err := storyTags(db, stories[i].ID)
+		if err != nil {
+			log.Printf("tags %d: %v", stories[i].ID, err)
+		} else {
+			stories[i].Tags = tags
+		}
 		vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
 		if err != nil {
 			log.Printf("velocity %d: %v", stories[i].ID, err)

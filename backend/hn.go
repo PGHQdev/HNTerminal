@@ -65,6 +65,10 @@ type Story struct {
 	By          string `json:"by"`
 	Time        int64  `json:"time"`
 	Type        string `json:"type"`
+	// Text is fetched from Firebase for inference only; comment/body content is
+	// not part of the compact section API response.
+	Text string   `json:"-"`
+	Tags []string `json:"tags,omitempty"`
 
 	// Derived at read time from snapshots (not from Firebase), zero until history exists.
 	Velocity float64 `json:"velocity"`
@@ -183,9 +187,15 @@ func fetchIDs(ctx context.Context, list string) ([]int, error) {
 }
 
 func fetchItem(ctx context.Context, id int) (Story, error) {
-	var s Story
-	err := getJSON(ctx, fmt.Sprintf("%s/item/%d.json", baseURL, id), &s, maxItemJSONBytes)
-	return s, err
+	// Keep Firebase's optional story body available to tag inference without
+	// serializing it through the compact section API.
+	var item struct {
+		Story
+		Text string `json:"text"`
+	}
+	err := getJSON(ctx, fmt.Sprintf("%s/item/%d.json", baseURL, id), &item, maxItemJSONBytes)
+	item.Story.Text = item.Text
+	return item.Story, err
 }
 
 // assembleSection fetches a ranked list's first `limit` items with bounded
