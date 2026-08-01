@@ -14,6 +14,22 @@ const stories = Array.from({ length: 6 }, (_, index) => ({
   controversy: 0.1,
 }));
 
+// Only the first two stories have heat > 0; the rest are flat (heat 0), so
+// only 2 qualify for Rising — below RISING_MIN_COUNT (3).
+const belowMinCount = Array.from({ length: 5 }, (_, index) => ({
+  id: 8100 - index,
+  title: `Flat story ${index + 1}`,
+  url: `https://example.com/flat/${index + 1}`,
+  score: 50 - index * 5,
+  descendants: 2,
+  by: `user${index}`,
+  time: 1_800_000_000,
+  type: "story",
+  velocity: 5 - index,
+  heat: index < 2 ? 0.5 - index * 0.1 : 0,
+  controversy: 0.1,
+}));
+
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/section/*", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(stories) }),
@@ -45,4 +61,29 @@ test("narrow viewport hides rising", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".row").first()).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Rising" })).toHaveCount(0);
+});
+
+test("wide viewport hides rising when fewer than RISING_MIN_COUNT stories qualify", async ({ page }) => {
+  await page.route("**/api/section/*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(belowMinCount) }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.locator(".row").first()).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Rising" })).toHaveCount(0);
+});
+
+test("keyboard navigation keeps the rising selection in sync with the main grid", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const rail = page.getByRole("complementary", { name: "Rising" });
+  await expect(rail).toBeVisible();
+  await expect(rail.locator(".rising-item.selected")).toContainText("Rising story 1");
+
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+
+  await expect(page.locator(".row[aria-selected='true']")).toContainText("Rising story 3");
+  await expect(rail.locator(".rising-item.selected")).toContainText("Rising story 3");
+  await expect(rail.locator(".rising-item.selected")).toHaveCount(1);
 });

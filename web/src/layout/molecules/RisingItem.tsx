@@ -9,10 +9,11 @@ export function RisingItem(props: {
       type="button"
       class="rising-item"
       classList={{ selected: props.selected }}
+      title={props.title}
       onClick={() => props.onSelect()}
     >
       <span class="rising-title">{props.title}</span>
-      <span class="rising-vel">{props.velocityLabel}</span>
+      <span class="rising-vel" aria-hidden="true">{props.velocityLabel}</span>
     </button>
   );
 }

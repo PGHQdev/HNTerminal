@@ -47,4 +47,11 @@ describe("selectRising", () => {
     expect(selectRising([story({ id: 1, heat: 0, score: 1 })])).toEqual([]);
     expect(selectRising([])).toEqual([]);
   });
+
+  test("default limit caps at RISING_LIMIT when 8+ stories qualify", () => {
+    const rows = Array.from({ length: 10 }, (_, i) =>
+      story({ id: i + 1, heat: 1 - i * 0.01, score: 1 }),
+    );
+    expect(selectRising(rows)).toHaveLength(RISING_LIMIT);
+  });
 });
