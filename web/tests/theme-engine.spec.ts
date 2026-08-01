@@ -130,3 +130,62 @@ test("theme changes preserve section, cursor, and scroll position", async ({ pag
   const after = await page.locator(".scroll").evaluate((element) => element.scrollTop);
   expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
 });
+
+function colorChannels(color: string) {
+  if (color.startsWith("#")) {
+    const hex = color.slice(1);
+    const full = hex.length === 3 ? [...hex].map((value) => value + value).join("") : hex;
+    return [0, 2, 4].map((index) => Number.parseInt(full.slice(index, index + 2), 16));
+  }
+  return color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+}
+
+function luminance(color: string) {
+  const channels = colorChannels(color).map((value) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrast(a: string, b: string) {
+  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+test("contrast helper parses authored hex and RGB colors", () => {
+  expect(contrast("#000", "rgb(255 255 255)")).toBe(21);
+});
+
+test("all themes satisfy the semantic contrast contract", async ({ page }) => {
+  await page.goto("/");
+  const ids = [
+    "akihabara", "kanagawa-wave", "sakura", "matcha", "ronin",
+    "ibm-blue", "monokai", "vt100", "amber-crt", "solarized-dark", "classic",
+  ];
+  for (const id of ids) {
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, id);
+    const colors = await page.locator("html").evaluate((root) => {
+      const style = getComputedStyle(root);
+      const read = (name: string) => style.getPropertyValue(name).trim();
+      return {
+        bg: read("--theme-bg"), surface: read("--theme-surface"),
+        fg: read("--theme-fg"), muted: read("--theme-muted"),
+        rule: read("--theme-rule"), focus: read("--theme-focus"), link: read("--theme-link"),
+        velocity: read("--theme-velocity"), controversy: read("--theme-controversy"),
+        domainCode: read("--theme-domain-code"), domainBlog: read("--theme-domain-blog"),
+        stale: read("--theme-stale"),
+        selection: read("--theme-selection"), selectionFg: read("--theme-selection-fg"),
+      };
+    });
+    for (const token of ["fg", "muted", "link", "velocity", "controversy", "domainCode", "domainBlog", "stale"] as const) {
+      expect(contrast(colors[token], colors.bg), `${id} ${token} on background`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colors[token], colors.surface), `${id} ${token} on surface`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const token of ["rule", "focus"] as const) {
+      expect(contrast(colors[token], colors.bg), `${id} ${token} on background`).toBeGreaterThanOrEqual(3);
+      expect(contrast(colors[token], colors.surface), `${id} ${token} on surface`).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(colors.selectionFg, colors.selection), `${id} selection`).toBeGreaterThanOrEqual(4.5);
+  }
+});

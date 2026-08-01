@@ -13,6 +13,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import { createThemePreference } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
+import "./theme/themes.css";
 import "./app.css";
 
 type Story = {
