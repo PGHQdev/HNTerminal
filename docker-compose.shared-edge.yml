@@ -1,0 +1,13 @@
+# Use when a shared edge proxy owns host ports 80/443.
+# This Caddy remains private and is exposed only through caddy-edge.
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      # The shared edge terminates TLS; this Caddy serves private HTTP.
+      HNTERMINAL_DOMAIN: ":80"
+    networks:
+      default: {}
+      caddy-edge:
+        aliases:
+          - hnterminal-caddy

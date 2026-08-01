@@ -1,5 +1,11 @@
 node_modules/
 web/dist/
 
+# deployment runtime state
+.env
+data/
+backups/
+build/
+
 # compiled binary
 /backend/backend

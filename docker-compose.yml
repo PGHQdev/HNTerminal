@@ -70,3 +70,8 @@ services:
 volumes:
   caddy-data:
   caddy-config:
+
+networks:
+  caddy-edge:
+    external: true
+    name: caddy-edge
