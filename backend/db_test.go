@@ -39,6 +39,23 @@ func TestBackupDatabaseUsesLiveDatabaseWithoutResettingIt(t *testing.T) {
 	}
 }
 
+func TestScorePercentilesUseLatestSnapshot(t *testing.T) {
+	db := testDB(t)
+	stories := []Story{{ID: 1, Title: "low", Score: 10}, {ID: 2, Title: "middle", Score: 20}, {ID: 3, Title: "high", Score: 30}}
+	if err := recordStories(db, stories, 100); err != nil {
+		t.Fatal(err)
+	}
+	percentiles, err := scorePercentiles(db, stories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int]int{1: 33, 2: 67, 3: 100} {
+		if got := percentiles[id]; got != want {
+			t.Errorf("percentile for %d = %d, want %d", id, got, want)
+		}
+	}
+}
+
 func TestStoryVelocity(t *testing.T) {
 	db := testDB(t)
 	const now int64 = 1_000_000

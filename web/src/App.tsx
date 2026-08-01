@@ -24,6 +24,9 @@ type Story = {
   velocity: number;
   heat: number;
   controversy: number;
+  tags?: string[];
+  cluster_size?: number;
+  percentile?: number;
 };
 
 type Comment = {
@@ -34,6 +37,9 @@ type Comment = {
   children: Comment[];
 };
 
+type ActivityBucket = { start: number; count: number };
+type RelatedStory = { id: number; title: string; url?: string; points: number };
+
 type ItemDetail = {
   id: number;
   title: string;
@@ -43,10 +49,13 @@ type ItemDetail = {
   author: { id: string; created: number; karma: number };
   comments: Comment[];
   controversy: number;
+  activity?: ActivityBucket[];
+  related?: RelatedStory[];
   truncated?: boolean;
 };
 
 type SectionPayload = { stories: Story[]; stale: boolean };
+type TopicCount = { tag: string; count: number };
 
 async function fetchItem(id: number): Promise<ItemDetail> {
   const res = await fetch(`/api/item/${id}`);
@@ -59,6 +68,10 @@ async function fetchItem(id: number): Promise<ItemDetail> {
 
 function fmtDate(unixSeconds: number): string {
   return unixSeconds ? new Date(unixSeconds * 1000).toLocaleDateString() : "?";
+}
+
+function fmtBucket(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric" });
 }
 
 // Tree-shape summary: total comments, max nesting depth, and widest branching
@@ -97,6 +110,12 @@ const SECTIONS = [
   { key: "show", label: "Show" },
   { key: "jobs", label: "Jobs" },
 ];
+
+async function fetchTopics(key: string): Promise<TopicCount[]> {
+  const res = await fetch(`/api/topics/${key}`);
+  if (!res.ok) throw new Error(`topics/${key}: ${res.status}`);
+  return res.json();
+}
 
 async function fetchSection(key: string): Promise<SectionPayload> {
   const res = await fetch(`/api/section/${key}`);
@@ -181,7 +200,13 @@ export function App() {
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
-  const rows = createMemo(() => stories()?.stories ?? []);
+  const [topics] = createResource(section, fetchTopics);
+  const [topic, setTopic] = createSignal("");
+  const rows = createMemo(() => {
+    const all = stories()?.stories ?? [];
+    const selected = topic();
+    return selected ? all.filter((story) => story.tags?.includes(selected)) : all;
+  });
 
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
@@ -203,6 +228,7 @@ export function App() {
   createEffect(() => {
     section();
     setCursor(0);
+    setTopic("");
   });
 
   let scrollRef: HTMLDivElement | undefined;
@@ -298,10 +324,23 @@ export function App() {
           </For>
         </nav>
       </header>
+      <nav class="topics" aria-label="Filter by topic">
+        <button class="topic" classList={{ active: topic() === "" }} onClick={() => setTopic("")}>
+          all
+        </button>
+        <For each={topics() ?? []}>
+          {(t) => (
+            <button class="topic" classList={{ active: topic() === t.tag }} onClick={() => setTopic(t.tag)}>
+              {t.tag} {t.count}
+            </button>
+          )}
+        </For>
+      </nav>
       <div class="grid-cols head">
         <span class="num">#</span>
         <span>title</span>
         <span class="num">pts</span>
+        <span class="num">pct</span>
         <span class="num">vel</span>
         <span class="num">cmt</span>
         <span class="num">ctv</span>
@@ -370,8 +409,19 @@ export function App() {
                           >
                             {story().title}
                           </a>
+                          <For each={story().tags ?? []}>
+                            {(tag) => <span class="tag">{tag}</span>}
+                          </For>
+                          <Show when={(story().cluster_size ?? 0) > 1}>
+                            <span class="cluster" title={`${story().cluster_size} near-duplicate submissions`}>
+                              ×{story().cluster_size}
+                            </span>
+                          </Show>
                         </span>
                         <span class="num">{story().score}</span>
+                        <span class="num pct" title="Score percentile in the latest poll corpus">
+                          <Show when={story().percentile}>{(p) => `p${p()}`}</Show>
+                        </span>
                         <span class="num vel">{fmtVel(story().velocity)}</span>
                         <button
                           class="num cmt"
@@ -484,6 +534,28 @@ function Detail(props: { story: Story; onClose: () => void }) {
                       <span class="stale"> · comments truncated at safety limit</span>
                     </Show>
                   </div>
+                  <Show when={(d().activity?.length ?? 0) > 0}>
+                    <div class="activity" aria-label="Comment activity by hour">
+                      <span class="activity-label">activity</span>
+                      <For each={d().activity}>
+                        {(bucket) => (
+                          <span
+                            class="activity-bar"
+                            title={`${fmtBucket(bucket.start)}: ${bucket.count} comments`}
+                            style={{ "--n": String(bucket.count) }}
+                          />
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                  <Show when={(d().related?.length ?? 0) > 0}>
+                    <section class="related" aria-label="Related stories">
+                      <span class="related-label">related</span>
+                      <For each={d().related}>
+                        {(story) => <a href={story.url ?? `https://news.ycombinator.com/item?id=${story.id}`}>{story.title} ({story.points})</a>}
+                      </For>
+                    </section>
+                  </Show>
                   <div class="thread">
                     <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
                   </div>

@@ -1,6 +1,7 @@
 node_modules/
 web/dist/
 .worktrees/
+web/test-results/
 
 # deployment runtime state
 .env

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -57,6 +58,16 @@ CREATE TABLE IF NOT EXISTS score_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_snapshots_story_time ON score_snapshots(story_id, captured_at);
+CREATE TABLE IF NOT EXISTS story_tags (
+  story_id INTEGER NOT NULL,
+  tag      TEXT NOT NULL,
+  PRIMARY KEY (story_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag);
+CREATE TABLE IF NOT EXISTS story_clusters (
+  story_id     INTEGER PRIMARY KEY,
+  cluster_size INTEGER NOT NULL CHECK (cluster_size > 1)
+);
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
   applied_at INTEGER NOT NULL
@@ -75,6 +86,7 @@ func recordPollTick(db *sql.DB, sectionStories map[string][]Story, now int64) er
 	}
 	defer tx.Rollback()
 	seen := make(map[int]struct{})
+	all := make([]Story, 0)
 	for _, sec := range sections {
 		stories, ok := sectionStories[sec.Key]
 		if !ok {
@@ -85,10 +97,14 @@ func recordPollTick(db *sql.DB, sectionStories map[string][]Story, now int64) er
 				continue
 			}
 			seen[story.ID] = struct{}{}
+			all = append(all, story)
 			if err := recordStory(tx, story, now); err != nil {
 				return err
 			}
 		}
+	}
+	if err := replaceStoryClusters(tx, all); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -130,7 +146,60 @@ ON CONFLICT(id) DO UPDATE SET
 	_, err = db.Exec(
 		`INSERT INTO score_snapshots (story_id, score, comment_count, captured_at) VALUES (?, ?, ?, ?)`,
 		s.ID, s.Score, s.Descendants, now)
-	return err
+	if err != nil {
+		return err
+	}
+	return replaceStoryTags(db, s)
+}
+
+func replaceStoryTags(db execer, s Story) error {
+	if _, err := db.Exec(`DELETE FROM story_tags WHERE story_id = ?`, s.ID); err != nil {
+		return err
+	}
+	for _, tag := range inferTags(s.Title, s.Text) {
+		if _, err := db.Exec(`INSERT INTO story_tags (story_id, tag) VALUES (?, ?)`, s.ID, tag); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func replaceStoryClusters(db execer, stories []Story) error {
+	if _, err := db.Exec(`DELETE FROM story_clusters`); err != nil {
+		return err
+	}
+	for storyID, size := range clusterStories(stories) {
+		if _, err := db.Exec(`INSERT INTO story_clusters (story_id, cluster_size) VALUES (?, ?)`, storyID, size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func storyClusterSize(db *sql.DB, storyID int) (int, error) {
+	var size int
+	err := db.QueryRow(`SELECT cluster_size FROM story_clusters WHERE story_id = ?`, storyID).Scan(&size)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	return size, err
+}
+
+func storyTags(db *sql.DB, storyID int) ([]string, error) {
+	rows, err := db.Query(`SELECT tag FROM story_tags WHERE story_id = ? ORDER BY tag`, storyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tags []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		tags = append(tags, tag)
+	}
+	return tags, rows.Err()
 }
 
 func pruneSnapshots(db *sql.DB, now int64) (int64, error) {
@@ -145,6 +214,35 @@ func pruneSnapshots(db *sql.DB, now int64) (int64, error) {
 // storyVelocity derives points-per-hour over the recent window plus an
 // age-decayed heat, from snapshots. Read-time only — nothing is written back.
 // ponytail: one query per story; batch if the corpus ever makes this hot.
+// scorePercentiles ranks each supplied story against the latest complete poll
+// snapshot. The snapshot is durable history, rather than a transient response
+// ordering; ties intentionally share the same "at or below" percentile.
+func scorePercentiles(db *sql.DB, stories []Story) (map[int]int, error) {
+	rows, err := db.Query(`SELECT score FROM score_snapshots WHERE captured_at = (SELECT MAX(captured_at) FROM score_snapshots)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var scores []int
+	for rows.Next() {
+		var score int
+		if err := rows.Scan(&score); err != nil {
+			return nil, err
+		}
+		scores = append(scores, score)
+	}
+	if err := rows.Err(); err != nil || len(scores) == 0 {
+		return nil, err
+	}
+	sort.Ints(scores)
+	percentiles := make(map[int]int, len(stories))
+	for _, story := range stories {
+		atOrBelow := sort.Search(len(scores), func(i int) bool { return scores[i] > story.Score })
+		percentiles[story.ID] = int(math.Round(float64(atOrBelow) * 100 / float64(len(scores))))
+	}
+	return percentiles, nil
+}
+
 func storyVelocity(db *sql.DB, storyID, submittedAt, now int64) (vel, heat float64, err error) {
 	cutoff := now - int64(velocityWindow.Seconds())
 	rows, err := db.Query(`SELECT score, captured_at FROM score_snapshots

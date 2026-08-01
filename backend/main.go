@@ -59,6 +59,7 @@ func main() {
 	itemLimit := newRateLimiter(30, 6)
 	faviconLimit := newRateLimiter(120, 20)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
+	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/topics/{section}", topicHandler(db, c, memory))
 	r.With(rateLimitMiddleware(itemLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/item/{id}", itemHandler(c))
 	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
 
@@ -196,8 +197,27 @@ func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]by
 }
 
 func enrichStories(db *sql.DB, stories []Story, now int64) {
+	percentiles, percentileErr := scorePercentiles(db, stories)
+	if percentileErr != nil {
+		log.Printf("score percentiles: %v", percentileErr)
+	}
 	for i := range stories {
+		if percentileErr == nil {
+			stories[i].Percentile = percentiles[stories[i].ID]
+		}
 		stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
+		tags, err := storyTags(db, stories[i].ID)
+		if err != nil {
+			log.Printf("tags %d: %v", stories[i].ID, err)
+		} else {
+			stories[i].Tags = tags
+		}
+		clusterSize, err := storyClusterSize(db, stories[i].ID)
+		if err != nil {
+			log.Printf("cluster %d: %v", stories[i].ID, err)
+		} else {
+			stories[i].ClusterSize = clusterSize
+		}
 		vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
 		if err != nil {
 			log.Printf("velocity %d: %v", stories[i].ID, err)

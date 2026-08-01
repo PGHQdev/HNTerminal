@@ -106,7 +106,9 @@ func (c *cache) setFaviconMiss(ctx context.Context, domain string) {
 	c.set(ctx, faviconKey(domain), []byte{}, faviconMissTTL)
 }
 
-func itemKey(id int) string { return fmt.Sprintf("hnterminal:tree:%d", id) }
+// Version the serialized detail payload so newly added derived fields never
+// remain hidden behind an older cached representation.
+func itemKey(id int) string { return fmt.Sprintf("hnterminal:tree:v4:%d", id) }
 
 func (c *cache) getItem(ctx context.Context, id int) []byte {
 	return c.get(ctx, itemKey(id))
