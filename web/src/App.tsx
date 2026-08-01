@@ -38,6 +38,7 @@ type Comment = {
 };
 
 type ActivityBucket = { start: number; count: number };
+type RelatedStory = { id: number; title: string; url?: string; points: number };
 
 type ItemDetail = {
   id: number;
@@ -49,6 +50,7 @@ type ItemDetail = {
   comments: Comment[];
   controversy: number;
   activity?: ActivityBucket[];
+  related?: RelatedStory[];
   truncated?: boolean;
 };
 
@@ -545,6 +547,14 @@ function Detail(props: { story: Story; onClose: () => void }) {
                         )}
                       </For>
                     </div>
+                  </Show>
+                  <Show when={(d().related?.length ?? 0) > 0}>
+                    <section class="related" aria-label="Related stories">
+                      <span class="related-label">related</span>
+                      <For each={d().related}>
+                        {(story) => <a href={story.url ?? `https://news.ycombinator.com/item?id=${story.id}`}>{story.title} ({story.points})</a>}
+                      </For>
+                    </section>
                   </Show>
                   <div class="thread">
                     <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>

@@ -55,6 +55,13 @@ type AuthorStats struct {
 	Karma   int    `json:"karma"`
 }
 
+type RelatedStory struct {
+	ID     int    `json:"id"`
+	Title  string `json:"title"`
+	URL    string `json:"url,omitempty"`
+	Points int    `json:"points"`
+}
+
 type ItemDetail struct {
 	ID       int         `json:"id"`
 	Title    string      `json:"title"`
@@ -69,6 +76,7 @@ type ItemDetail struct {
 	// because only this endpoint walks the tree ("the server thinks").
 	Controversy float64          `json:"controversy"`
 	Activity    []ActivityBucket `json:"activity,omitempty"`
+	Related     []RelatedStory   `json:"related,omitempty"`
 	Truncated   bool             `json:"truncated,omitempty"`
 }
 
@@ -123,6 +131,33 @@ func activityTimeline(comments []*Comment) []ActivityBucket {
 		out = append(out, ActivityBucket{Start: start, Count: buckets[start]})
 	}
 	return out
+}
+
+func relatedStories(ctx context.Context, title string, currentID int) ([]RelatedStory, error) {
+	var result struct {
+		Hits []struct {
+			ObjectID string `json:"objectID"`
+			Title    string `json:"title"`
+			URL      string `json:"url"`
+			Points   int    `json:"points"`
+		} `json:"hits"`
+	}
+	endpoint := fmt.Sprintf("%s/search?query=%s&tags=story&hitsPerPage=8", algoliaBase, url.QueryEscape(title))
+	if err := getJSON(ctx, endpoint, &result, maxAlgoliaJSONBytes); err != nil {
+		return nil, err
+	}
+	related := make([]RelatedStory, 0, 4)
+	for _, hit := range result.Hits {
+		id, err := strconv.Atoi(hit.ObjectID)
+		if err != nil || id == currentID || hit.Title == "" {
+			continue
+		}
+		related = append(related, RelatedStory{ID: id, Title: hit.Title, URL: hit.URL, Points: hit.Points})
+		if len(related) == 4 {
+			break
+		}
+	}
+	return related, nil
 }
 
 func fetchAlgoliaItem(ctx context.Context, id int) (*algoliaItem, error) {
@@ -224,7 +259,11 @@ func assembleItem(ctx context.Context, c *cache, id int) (ItemDetail, error) {
 	}
 	comments, truncated := toCommentsBounded(it.Children)
 	count, depth := treeStats(comments)
-	detail := ItemDetail{ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points, By: it.Author, Author: author, Comments: comments, Controversy: detailControversy(it.Points, count, depth), Activity: activityTimeline(comments), Truncated: truncated}
+	related, relatedErr := relatedStories(ctx, it.Title, it.ID)
+	if relatedErr != nil {
+		log.Printf("related stories %d: %v", it.ID, relatedErr)
+	}
+	detail := ItemDetail{ID: it.ID, Title: it.Title, URL: it.URL, Points: it.Points, By: it.Author, Author: author, Comments: comments, Controversy: detailControversy(it.Points, count, depth), Activity: activityTimeline(comments), Related: related, Truncated: truncated}
 	for {
 		count, depth = treeStats(detail.Comments)
 		detail.Controversy = detailControversy(it.Points, count, depth)

@@ -346,6 +346,26 @@
   background: var(--link);
 }
 
+.related {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+}
+
+.related-label {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.related a {
+  color: var(--link);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .thread {
   margin-top: 4px;
 }
