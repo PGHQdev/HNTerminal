@@ -131,6 +131,152 @@ test("theme changes preserve section, cursor, and scroll position", async ({ pag
   expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
 });
 
+test("heat uses an opaque gutter meter without changing row backgrounds", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => { document.documentElement.dataset.theme = "akihabara"; });
+  await page.keyboard.press("j");
+  const rendered = await page.locator(".row").first().evaluate((row) => {
+    const style = getComputedStyle(row);
+    const meter = getComputedStyle(row, "::before");
+    return {
+      background: style.backgroundColor,
+      meterBackground: meter.backgroundColor,
+      meterPosition: meter.position,
+      meterWidth: meter.width,
+    };
+  });
+  expect(rendered.background).toBe("rgb(3, 7, 18)");
+  expect(rendered.meterBackground).toBe("rgb(255, 61, 31)");
+  expect(rendered.meterPosition).toBe("absolute");
+  expect(Number.parseFloat(rendered.meterWidth)).toBeGreaterThan(0);
+  expect(Number.parseFloat(rendered.meterWidth)).toBeLessThanOrEqual(6);
+
+  const selected = await page.locator(".row.selected").evaluate((row) => {
+    const style = getComputedStyle(row);
+    const meter = getComputedStyle(row, "::before");
+    return { background: style.backgroundColor, meterBackground: meter.backgroundColor };
+  });
+  expect(selected.background).toBe("rgb(79, 22, 21)");
+  expect(selected.meterBackground).toBe("rgb(255, 253, 245)");
+});
+
+const THEME_CONTRACT = [
+  {
+    id: "akihabara",
+    tokens: {
+      "--theme-bg": "#030712", "--theme-surface": "#030712", "--theme-fg": "#FFFDF5", "--theme-muted": "#7891AD", "--theme-rule": "#2A6E9D",
+      "--theme-link": "#36E7FF", "--theme-focus": "#FF3B1F", "--theme-selection": "#4F1615", "--theme-selection-fg": "#FFFDF5", "--theme-heat-hsl": "8 100% 56%",
+      "--theme-velocity": "#FFE66A", "--theme-controversy": "#FF55BD", "--theme-domain-code": "#36E7FF", "--theme-domain-blog": "#A6FF6A", "--theme-stale": "#FFE66A",
+      "--theme-overlay": "rgb(0 0 0 / .72)", "--theme-brand-bg": "#030712", "--theme-brand-mark": "#FF3B1F", "--theme-brand-wordmark": "#FFFDF5", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "kanagawa-wave",
+    tokens: {
+      "--theme-bg": "#DCEEF4", "--theme-surface": "#F8FCFD", "--theme-fg": "#071F46", "--theme-muted": "#47677E", "--theme-rule": "#3E7797",
+      "--theme-link": "#005CA8", "--theme-focus": "#005CA8", "--theme-selection": "#0C326F", "--theme-selection-fg": "#FFFFFF", "--theme-heat-hsl": "199 84% 65%",
+      "--theme-velocity": "#8A4300", "--theme-controversy": "#A8153C", "--theme-domain-code": "#005CA8", "--theme-domain-blog": "#285F65", "--theme-stale": "#8A4300",
+      "--theme-overlay": "rgb(7 31 70 / .55)", "--theme-brand-bg": "#DCEEF4", "--theme-brand-mark": "#005CA8", "--theme-brand-wordmark": "#071F46", "--theme-artwork": "url('/themes/kanagawa-wave.png')",
+    },
+  },
+  {
+    id: "sakura",
+    tokens: {
+      "--theme-bg": "#FFF7FA", "--theme-surface": "#FFF7FA", "--theme-fg": "#351927", "--theme-muted": "#8C6071", "--theme-rule": "#AF8495",
+      "--theme-link": "#006B8F", "--theme-focus": "#9D174D", "--theme-selection": "#9D174D", "--theme-selection-fg": "#FFFFFF", "--theme-heat-hsl": "336 74% 52%",
+      "--theme-velocity": "#A74B00", "--theme-controversy": "#BE123C", "--theme-domain-code": "#6941C6", "--theme-domain-blog": "#006B8F", "--theme-stale": "#A74B00",
+      "--theme-overlay": "rgb(53 25 39 / .50)", "--theme-brand-bg": "#FFF7FA", "--theme-brand-mark": "#9D174D", "--theme-brand-wordmark": "#351927", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "matcha",
+    tokens: {
+      "--theme-bg": "#F4F1DF", "--theme-surface": "#F4F1DF", "--theme-fg": "#27351F", "--theme-muted": "#65725A", "--theme-rule": "#819070",
+      "--theme-link": "#285F65", "--theme-focus": "#476B35", "--theme-selection": "#476B35", "--theme-selection-fg": "#FFFFFF", "--theme-heat-hsl": "95 34% 31%",
+      "--theme-velocity": "#955600", "--theme-controversy": "#9D3434", "--theme-domain-code": "#285F65", "--theme-domain-blog": "#476B35", "--theme-stale": "#955600",
+      "--theme-overlay": "rgb(39 53 31 / .50)", "--theme-brand-bg": "#F4F1DF", "--theme-brand-mark": "#476B35", "--theme-brand-wordmark": "#27351F", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "ronin",
+    tokens: {
+      "--theme-bg": "#0B0C0E", "--theme-surface": "#0B0C0E", "--theme-fg": "#DDD7CB", "--theme-muted": "#7C7973", "--theme-rule": "#5F5F5F",
+      "--theme-link": "#9DB6CD", "--theme-focus": "#C23B3F", "--theme-selection": "#4A181C", "--theme-selection-fg": "#DDD7CB", "--theme-heat-hsl": "358 52% 49%",
+      "--theme-velocity": "#C69B4B", "--theme-controversy": "#E34B4F", "--theme-domain-code": "#9DB6CD", "--theme-domain-blog": "#B3AE79", "--theme-stale": "#C69B4B",
+      "--theme-overlay": "rgb(0 0 0 / .74)", "--theme-brand-bg": "#0B0C0E", "--theme-brand-mark": "#C23B3F", "--theme-brand-wordmark": "#DDD7CB", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "ibm-blue",
+    tokens: {
+      "--theme-bg": "#061955", "--theme-surface": "#061955", "--theme-fg": "#F2F6FF", "--theme-muted": "#7CA4DF", "--theme-rule": "#3A74CF",
+      "--theme-link": "#9FDFFF", "--theme-focus": "#62E9FF", "--theme-selection": "#145BAB", "--theme-selection-fg": "#F2F6FF", "--theme-heat-hsl": "211 79% 37%",
+      "--theme-velocity": "#5AF3FF", "--theme-controversy": "#FF6F7D", "--theme-domain-code": "#62E9FF", "--theme-domain-blog": "#B8F1FF", "--theme-stale": "#FFE66A",
+      "--theme-overlay": "rgb(0 6 35 / .72)", "--theme-brand-bg": "#061955", "--theme-brand-mark": "#62E9FF", "--theme-brand-wordmark": "#F2F6FF", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "monokai",
+    tokens: {
+      "--theme-bg": "#272822", "--theme-surface": "#272822", "--theme-fg": "#F8F8F2", "--theme-muted": "#928F7F", "--theme-rule": "#71726A",
+      "--theme-link": "#66D9EF", "--theme-focus": "#66D9EF", "--theme-selection": "#3E3D32", "--theme-selection-fg": "#F8F8F2", "--theme-heat-hsl": "80 76% 53%",
+      "--theme-velocity": "#E6DB74", "--theme-controversy": "#F94A88", "--theme-domain-code": "#66D9EF", "--theme-domain-blog": "#A6E22E", "--theme-stale": "#E6DB74",
+      "--theme-overlay": "rgb(0 0 0 / .68)", "--theme-brand-bg": "#272822", "--theme-brand-mark": "#A6E22E", "--theme-brand-wordmark": "#F8F8F2", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "vt100",
+    tokens: {
+      "--theme-bg": "#030303", "--theme-surface": "#030303", "--theme-fg": "#E8EADF", "--theme-muted": "#7E8179", "--theme-rule": "#60635D",
+      "--theme-link": "#D8DAD2", "--theme-focus": "#FFFFFF", "--theme-selection": "#E8EADF", "--theme-selection-fg": "#030303", "--theme-heat-hsl": "67 11% 90%",
+      "--theme-velocity": "#FFFFFF", "--theme-controversy": "#FFFFFF", "--theme-domain-code": "#E8EADF", "--theme-domain-blog": "#E8EADF", "--theme-stale": "#FFFFFF",
+      "--theme-overlay": "rgb(0 0 0 / .78)", "--theme-brand-bg": "#030303", "--theme-brand-mark": "#E8EADF", "--theme-brand-wordmark": "#E8EADF", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "amber-crt",
+    tokens: {
+      "--theme-bg": "#110A01", "--theme-surface": "#110A01", "--theme-fg": "#FFB43B", "--theme-muted": "#9F7029", "--theme-rule": "#7F5517",
+      "--theme-link": "#FFC65E", "--theme-focus": "#FFD27B", "--theme-selection": "#4A2E05", "--theme-selection-fg": "#FFB43B", "--theme-heat-hsl": "38 100% 62%",
+      "--theme-velocity": "#FFF0A3", "--theme-controversy": "#FFF0A3", "--theme-domain-code": "#FFC65E", "--theme-domain-blog": "#FFB43B", "--theme-stale": "#FFF0A3",
+      "--theme-overlay": "rgb(0 0 0 / .78)", "--theme-brand-bg": "#110A01", "--theme-brand-mark": "#FFD27B", "--theme-brand-wordmark": "#FFB43B", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "solarized-dark",
+    tokens: {
+      "--theme-bg": "#002B36", "--theme-surface": "#002B36", "--theme-fg": "#93A1A1", "--theme-muted": "#839496", "--theme-rule": "#56757A",
+      "--theme-link": "#2AA198", "--theme-focus": "#268BD2", "--theme-selection": "#073E49", "--theme-selection-fg": "#FDF6E3", "--theme-heat-hsl": "205 69% 49%",
+      "--theme-velocity": "#B58900", "--theme-controversy": "#F25F5C", "--theme-domain-code": "#3B9DDD", "--theme-domain-blog": "#2AA198", "--theme-stale": "#B58900",
+      "--theme-overlay": "rgb(0 24 30 / .76)", "--theme-brand-bg": "#002B36", "--theme-brand-mark": "#268BD2", "--theme-brand-wordmark": "#93A1A1", "--theme-artwork": "none",
+    },
+  },
+  {
+    id: "classic",
+    tokens: {
+      "--theme-bg": "#F6F6EF", "--theme-surface": "#F6F6EF", "--theme-fg": "#000000", "--theme-muted": "#707070", "--theme-rule": "#8E8E85",
+      "--theme-link": "#000000", "--theme-focus": "#24160D", "--theme-selection": "#FF6600", "--theme-selection-fg": "#000000", "--theme-heat-hsl": "24 100% 50%",
+      "--theme-velocity": "#984000", "--theme-controversy": "#9D001B", "--theme-domain-code": "#000000", "--theme-domain-blog": "#386B2F", "--theme-stale": "#984000",
+      "--theme-overlay": "rgb(0 0 0 / .42)", "--theme-brand-bg": "#FF6600", "--theme-brand-mark": "#FFFFFF", "--theme-brand-wordmark": "#24160D", "--theme-artwork": "none",
+    },
+  },
+] as const;
+
+test("every theme selector exposes the exact 20-token semantic contract", async ({ page }) => {
+  await page.goto("/");
+  for (const theme of THEME_CONTRACT) {
+    await page.evaluate((id) => { document.documentElement.dataset.theme = id; }, theme.id);
+    const actual = await page.locator("html").evaluate((root, names) => {
+      const style = getComputedStyle(root);
+      return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()]));
+    }, Object.keys(theme.tokens));
+    expect(Object.keys(actual), `${theme.id} token count`).toHaveLength(20);
+    for (const [name, expected] of Object.entries(theme.tokens)) {
+      expect(actual[name], `${theme.id} ${name}`).toBe(expected);
+    }
+  }
+});
+
 function colorChannels(color: string) {
   if (color.startsWith("#")) {
     const hex = color.slice(1);

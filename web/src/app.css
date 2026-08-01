@@ -224,8 +224,24 @@ body {
   left: 0;
   width: 100%;
   border-bottom: 1px solid var(--theme-rule);
-  /* Heat tint: alpha scales with the score weight set inline as --w. */
-  background: hsl(var(--theme-heat-hsl) / calc(var(--w) * 0.14));
+  background: var(--theme-bg);
+}
+
+/* Heat is a non-text signal in the ruled gutter. Its opaque width scales with
+   the score weight set inline as --w, so it never washes beneath story copy. */
+.row::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--w) * 6px);
+  background: hsl(var(--theme-heat-hsl));
+  pointer-events: none;
+}
+
+.row > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* Keyboard cursor: a left bar + stronger tint mark the j/k selection. This is
@@ -233,7 +249,11 @@ body {
 .row.selected {
   color: var(--theme-selection-fg);
   background: var(--theme-selection);
-  box-shadow: inset 3px 0 0 var(--theme-focus);
+  box-shadow: inset 3px 0 0 var(--theme-selection-fg);
+}
+
+.row.selected::before {
+  background: var(--theme-selection-fg);
 }
 
 .row.selected :is(.title, .muted, .vel, .ctv, .cmt, .domain.cat-code, .domain.cat-blog) {
