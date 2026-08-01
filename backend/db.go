@@ -63,6 +63,10 @@ CREATE TABLE IF NOT EXISTS story_tags (
   PRIMARY KEY (story_id, tag)
 );
 CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag);
+CREATE TABLE IF NOT EXISTS story_clusters (
+  story_id     INTEGER PRIMARY KEY,
+  cluster_size INTEGER NOT NULL CHECK (cluster_size > 1)
+);
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
   applied_at INTEGER NOT NULL
@@ -81,6 +85,7 @@ func recordPollTick(db *sql.DB, sectionStories map[string][]Story, now int64) er
 	}
 	defer tx.Rollback()
 	seen := make(map[int]struct{})
+	all := make([]Story, 0)
 	for _, sec := range sections {
 		stories, ok := sectionStories[sec.Key]
 		if !ok {
@@ -91,10 +96,14 @@ func recordPollTick(db *sql.DB, sectionStories map[string][]Story, now int64) er
 				continue
 			}
 			seen[story.ID] = struct{}{}
+			all = append(all, story)
 			if err := recordStory(tx, story, now); err != nil {
 				return err
 			}
 		}
+	}
+	if err := replaceStoryClusters(tx, all); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -152,6 +161,27 @@ func replaceStoryTags(db execer, s Story) error {
 		}
 	}
 	return nil
+}
+
+func replaceStoryClusters(db execer, stories []Story) error {
+	if _, err := db.Exec(`DELETE FROM story_clusters`); err != nil {
+		return err
+	}
+	for storyID, size := range clusterStories(stories) {
+		if _, err := db.Exec(`INSERT INTO story_clusters (story_id, cluster_size) VALUES (?, ?)`, storyID, size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func storyClusterSize(db *sql.DB, storyID int) (int, error) {
+	var size int
+	err := db.QueryRow(`SELECT cluster_size FROM story_clusters WHERE story_id = ?`, storyID).Scan(&size)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	return size, err
 }
 
 func storyTags(db *sql.DB, storyID int) ([]string, error) {

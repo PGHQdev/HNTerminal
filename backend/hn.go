@@ -67,8 +67,9 @@ type Story struct {
 	Type        string `json:"type"`
 	// Text is fetched from Firebase for inference only; comment/body content is
 	// not part of the compact section API response.
-	Text string   `json:"-"`
-	Tags []string `json:"tags,omitempty"`
+	Text        string   `json:"-"`
+	Tags        []string `json:"tags,omitempty"`
+	ClusterSize int      `json:"cluster_size,omitempty"`
 
 	// Derived at read time from snapshots (not from Firebase), zero until history exists.
 	Velocity float64 `json:"velocity"`

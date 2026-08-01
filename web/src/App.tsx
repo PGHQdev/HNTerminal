@@ -25,6 +25,7 @@ type Story = {
   heat: number;
   controversy: number;
   tags?: string[];
+  cluster_size?: number;
 };
 
 type Comment = {
@@ -374,6 +375,11 @@ export function App() {
                           <For each={story().tags ?? []}>
                             {(tag) => <span class="tag">{tag}</span>}
                           </For>
+                          <Show when={(story().cluster_size ?? 0) > 1}>
+                            <span class="cluster" title={`${story().cluster_size} near-duplicate submissions`}>
+                              ×{story().cluster_size}
+                            </span>
+                          </Show>
                         </span>
                         <span class="num">{story().score}</span>
                         <span class="num vel">{fmtVel(story().velocity)}</span>

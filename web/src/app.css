@@ -179,7 +179,8 @@
 }
 
 /* Inferred server-side tags are compact labels, not decorative chrome. */
-.tag {
+.tag,
+.cluster {
   flex: none;
   padding: 0 3px;
   border: 1px solid var(--rule);
@@ -187,6 +188,12 @@
   color: var(--muted);
   font-size: 10px;
   line-height: 14px;
+}
+
+.cluster {
+  color: #765300;
+  border-color: #c9a75b;
+  font-weight: 700;
 }
 .title:hover {
   color: var(--link);

@@ -204,6 +204,12 @@ func enrichStories(db *sql.DB, stories []Story, now int64) {
 		} else {
 			stories[i].Tags = tags
 		}
+		clusterSize, err := storyClusterSize(db, stories[i].ID)
+		if err != nil {
+			log.Printf("cluster %d: %v", stories[i].ID, err)
+		} else {
+			stories[i].ClusterSize = clusterSize
+		}
 		vel, heat, err := storyVelocity(db, int64(stories[i].ID), stories[i].Time, now)
 		if err != nil {
 			log.Printf("velocity %d: %v", stories[i].ID, err)
