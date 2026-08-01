@@ -146,7 +146,7 @@ test("heat uses an opaque gutter meter without changing row backgrounds", async 
     };
   });
   expect(rendered.background).toBe("rgb(3, 7, 18)");
-  expect(rendered.meterBackground).toBe("rgb(255, 61, 31)");
+  expect(rendered.meterBackground).toMatch(/^color\(srgb /);
   expect(rendered.meterPosition).toBe("absolute");
   expect(Number.parseFloat(rendered.meterWidth)).toBeGreaterThan(0);
   expect(Number.parseFloat(rendered.meterWidth)).toBeLessThanOrEqual(6);
@@ -154,10 +154,11 @@ test("heat uses an opaque gutter meter without changing row backgrounds", async 
   const selected = await page.locator(".row.selected").evaluate((row) => {
     const style = getComputedStyle(row);
     const meter = getComputedStyle(row, "::before");
-    return { background: style.backgroundColor, meterBackground: meter.backgroundColor };
+    return { background: style.backgroundColor, meterBackground: meter.backgroundColor, cursor: style.boxShadow };
   });
   expect(selected.background).toBe("rgb(79, 22, 21)");
   expect(selected.meterBackground).toBe("rgb(255, 253, 245)");
+  expect(selected.cursor).toContain("rgb(255, 253, 245)");
 });
 
 const THEME_CONTRACT = [
@@ -264,6 +265,26 @@ const THEME_CONTRACT = [
 
 test("every theme selector exposes the exact 20-token semantic contract", async ({ page }) => {
   await page.goto("/");
+  const contractNames = Object.keys(THEME_CONTRACT[0].tokens);
+  const authored = await page.locator("html").evaluate((root, payload) => {
+    const { ids, names } = payload;
+    const rules = Array.from(document.styleSheets).flatMap((sheet) => {
+      try {
+        return Array.from(sheet.cssRules);
+      } catch {
+        return [];
+      }
+    });
+    return Object.fromEntries(ids.map((id) => {
+      const selector = `:root[data-theme="${id}"]`;
+      const rule = rules.find((candidate) => candidate instanceof CSSStyleRule && candidate.selectorText.split(",").some((value) => value.trim() === selector)) as CSSStyleRule | undefined;
+      return [id, { found: !!rule, declared: rule ? names.filter((name) => rule.style.getPropertyValue(name).trim() !== "") : [] }];
+    }));
+  }, { ids: THEME_CONTRACT.map((theme) => theme.id), names: contractNames });
+  for (const theme of THEME_CONTRACT) {
+    expect(authored[theme.id].found, `${theme.id} authored selector`).toBe(true);
+    expect(authored[theme.id].declared, `${theme.id} authored token declarations`).toEqual(contractNames);
+  }
   for (const theme of THEME_CONTRACT) {
     await page.evaluate((id) => { document.documentElement.dataset.theme = id; }, theme.id);
     const actual = await page.locator("html").evaluate((root, names) => {
@@ -283,7 +304,8 @@ function colorChannels(color: string) {
     const full = hex.length === 3 ? [...hex].map((value) => value + value).join("") : hex;
     return [0, 2, 4].map((index) => Number.parseInt(full.slice(index, index + 2), 16));
   }
-  return color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+  const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+  return color.startsWith("color(srgb") ? channels.map((value) => value <= 1 ? value * 255 : value) : channels;
 }
 
 function luminance(color: string) {
@@ -301,6 +323,18 @@ function contrast(a: string, b: string) {
 
 test("contrast helper parses authored hex and RGB colors", () => {
   expect(contrast("#000", "rgb(255 255 255)")).toBe(21);
+});
+
+test("opaque heat meters meet the non-text contrast contract for every theme", async ({ page }) => {
+  await page.goto("/");
+  for (const theme of THEME_CONTRACT) {
+    await page.evaluate((id) => { document.documentElement.dataset.theme = id; }, theme.id);
+    const colors = await page.locator(".row:not(.selected)").first().evaluate((row) => {
+      const style = getComputedStyle(row);
+      return { background: style.backgroundColor, meter: getComputedStyle(row, "::before").backgroundColor };
+    });
+    expect(contrast(colors.meter, colors.background), `${theme.id} heat meter`).toBeGreaterThanOrEqual(3);
+  }
 });
 
 test("all themes satisfy the semantic contrast contract", async ({ page }) => {

@@ -235,7 +235,9 @@ body {
   z-index: 0;
   inset: 0 auto 0 0;
   width: calc(var(--w) * 6px);
-  background: hsl(var(--theme-heat-hsl));
+  /* Mix the approved heat hue with ordinary foreground so the opaque meter
+     remains a visible non-text boundary on every theme background. */
+  background: color-mix(in srgb, hsl(var(--theme-heat-hsl)) 50%, var(--theme-fg));
   pointer-events: none;
 }
 
