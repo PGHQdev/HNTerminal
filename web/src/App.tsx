@@ -10,6 +10,8 @@ import {
 } from "solid-js";
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { Dialog } from "@kobalte/core/dialog";
+import { createThemePreference } from "./theme/themePreference";
+import type { ThemeId } from "./theme/themes";
 import "./app.css";
 
 type Story = {
@@ -169,15 +171,31 @@ function domainCategory(domain: string): string {
 // under an old id reads as not-new, which is correct — it isn't newly posted.
 const SEEN_KEY = "hnterminal:seen-highwater";
 function loadHighwater(): number {
-  const v = Number(localStorage.getItem(SEEN_KEY));
-  return Number.isFinite(v) ? v : 0;
+  try {
+    const v = Number(localStorage.getItem(SEEN_KEY));
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
+  }
 }
 function persistHighwater(ids: number[]) {
   const max = ids.reduce((m, id) => Math.max(m, id), loadHighwater());
-  localStorage.setItem(SEEN_KEY, String(max));
+  try {
+    localStorage.setItem(SEEN_KEY, String(max));
+  } catch {
+    // Story rendering remains usable when persistence is unavailable.
+  }
 }
 
 export function App() {
+  const preference = createThemePreference({ root: document.documentElement, storage: localStorage });
+  const [theme, setTheme] = createSignal<ThemeId>(preference.current);
+  const [themePickerOpen, setThemePickerOpen] = createSignal(false);
+  const selectTheme = (next: ThemeId) => {
+    preference.select(next);
+    setTheme(next);
+  };
+
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
