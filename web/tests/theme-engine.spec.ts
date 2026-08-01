@@ -161,6 +161,54 @@ test("heat uses an opaque gutter meter without changing row backgrounds", async 
   expect(selected.cursor).toContain("rgb(255, 253, 245)");
 });
 
+test("Classic uses the locked brand treatment", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "classic"));
+  await page.goto("/");
+  const masthead = await page.locator(".topbar").evaluate((el) => getComputedStyle(el).backgroundColor);
+  const mark = await page.locator(".brand-mark").evaluate((el) => ({
+    color: getComputedStyle(el).color,
+    border: getComputedStyle(el).borderTopColor,
+  }));
+  const wordmark = await page.locator(".brand-wordmark").evaluate((el) => getComputedStyle(el).color);
+  expect(masthead).toBe("rgb(255, 102, 0)");
+  expect(mark).toEqual({ color: "rgb(255, 255, 255)", border: "rgb(255, 255, 255)" });
+  expect(wordmark).toBe("rgb(36, 22, 13)");
+});
+
+test("Kanagawa loads readable pixel artwork and keeps selection opaque", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "kanagawa-wave"));
+  await page.goto("/");
+  await expect(page.locator(".app")).toHaveCSS("background-image", /kanagawa-wave\.png/);
+  const selectedBackground = await page.locator(".row.selected").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(selectedBackground).toBe("rgb(12, 50, 111)");
+
+  const minimumContrast = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/themes/kanagawa-wave.png";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    const lum = (r: number, g: number, b: number) =>
+      0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const foreground = lum(7, 31, 70);
+    let minimum = Infinity;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const background = lum(pixels[index], pixels[index + 1], pixels[index + 2]);
+      minimum = Math.min(minimum, (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05));
+    }
+    return minimum;
+  });
+  expect(minimumContrast).toBeGreaterThanOrEqual(4.5);
+});
+
 const THEME_CONTRACT = [
   {
     id: "akihabara",

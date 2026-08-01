@@ -306,7 +306,10 @@ export function App() {
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px`, "--sbw": `${sbw()}px` }}>
       <header class="topbar">
-        <span class="brand">HNTerminal</span>
+        <span class="brand" aria-label="Hacker News Terminal">
+          <span class="brand-mark" aria-hidden="true">Y</span>
+          <span class="brand-wordmark">HACKER NEWS TERMINAL</span>
+        </span>
         <nav class="tabs" role="tablist">
           <For each={SECTIONS}>
             {(s) => (

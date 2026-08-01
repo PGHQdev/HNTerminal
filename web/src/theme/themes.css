@@ -251,3 +251,15 @@
   --theme-brand-wordmark: #24160D;
   --theme-artwork: none;
 }
+
+:root[data-theme="akihabara"] .brand-mark,
+:root[data-theme="akihabara"] .theme-trigger:focus-visible {
+  text-shadow: 0 0 5px currentColor, 0 0 12px currentColor;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--theme-focus) 55%, transparent);
+}
+
+:root[data-theme="kanagawa-wave"] .app {
+  background-position: center top;
+  background-size: cover;
+  image-rendering: pixelated;
+}

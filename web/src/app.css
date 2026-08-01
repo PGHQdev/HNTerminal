@@ -32,11 +32,28 @@ body {
   align-items: center;
   gap: 12px;
   padding: 3px 8px;
+  background: var(--theme-brand-bg);
   border-bottom: 1px solid var(--theme-rule);
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-weight: 700;
+}
+
+.brand-mark {
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-grid;
+  place-items: center;
+  color: var(--theme-brand-mark);
+  border: 1px solid var(--theme-brand-mark);
+}
+
+.brand-wordmark {
+  color: var(--theme-brand-wordmark);
 }
 
 .tabs {
