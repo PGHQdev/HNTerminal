@@ -30,6 +30,13 @@ test.beforeEach(async ({ page }) => {
       }),
     }),
   );
+  await page.route("**/api/favicon/*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    }),
+  );
 });
 
 test("applies a valid saved theme during boot", async ({ page }) => {
