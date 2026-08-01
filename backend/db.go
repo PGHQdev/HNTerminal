@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -213,6 +214,35 @@ func pruneSnapshots(db *sql.DB, now int64) (int64, error) {
 // storyVelocity derives points-per-hour over the recent window plus an
 // age-decayed heat, from snapshots. Read-time only — nothing is written back.
 // ponytail: one query per story; batch if the corpus ever makes this hot.
+// scorePercentiles ranks each supplied story against the latest complete poll
+// snapshot. The snapshot is durable history, rather than a transient response
+// ordering; ties intentionally share the same "at or below" percentile.
+func scorePercentiles(db *sql.DB, stories []Story) (map[int]int, error) {
+	rows, err := db.Query(`SELECT score FROM score_snapshots WHERE captured_at = (SELECT MAX(captured_at) FROM score_snapshots)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var scores []int
+	for rows.Next() {
+		var score int
+		if err := rows.Scan(&score); err != nil {
+			return nil, err
+		}
+		scores = append(scores, score)
+	}
+	if err := rows.Err(); err != nil || len(scores) == 0 {
+		return nil, err
+	}
+	sort.Ints(scores)
+	percentiles := make(map[int]int, len(stories))
+	for _, story := range stories {
+		atOrBelow := sort.Search(len(scores), func(i int) bool { return scores[i] > story.Score })
+		percentiles[story.ID] = int(math.Round(float64(atOrBelow) * 100 / float64(len(scores))))
+	}
+	return percentiles, nil
+}
+
 func storyVelocity(db *sql.DB, storyID, submittedAt, now int64) (vel, heat float64, err error) {
 	cutoff := now - int64(velocityWindow.Seconds())
 	rows, err := db.Query(`SELECT score, captured_at FROM score_snapshots

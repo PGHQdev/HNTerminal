@@ -26,6 +26,7 @@ type Story = {
   controversy: number;
   tags?: string[];
   cluster_size?: number;
+  percentile?: number;
 };
 
 type Comment = {
@@ -311,6 +312,7 @@ export function App() {
         <span class="num">#</span>
         <span>title</span>
         <span class="num">pts</span>
+        <span class="num">pct</span>
         <span class="num">vel</span>
         <span class="num">cmt</span>
         <span class="num">ctv</span>
@@ -389,6 +391,9 @@ export function App() {
                           </Show>
                         </span>
                         <span class="num">{story().score}</span>
+                        <span class="num pct" title="Score percentile in the latest poll corpus">
+                          <Show when={story().percentile}>{(p) => `p${p()}`}</Show>
+                        </span>
                         <span class="num vel">{fmtVel(story().velocity)}</span>
                         <button
                           class="num cmt"

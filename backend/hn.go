@@ -70,6 +70,7 @@ type Story struct {
 	Text        string   `json:"-"`
 	Tags        []string `json:"tags,omitempty"`
 	ClusterSize int      `json:"cluster_size,omitempty"`
+	Percentile  int      `json:"percentile,omitempty"`
 
 	// Derived at read time from snapshots (not from Firebase), zero until history exists.
 	Velocity float64 `json:"velocity"`

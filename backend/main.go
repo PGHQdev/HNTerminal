@@ -196,7 +196,14 @@ func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]by
 }
 
 func enrichStories(db *sql.DB, stories []Story, now int64) {
+	percentiles, percentileErr := scorePercentiles(db, stories)
+	if percentileErr != nil {
+		log.Printf("score percentiles: %v", percentileErr)
+	}
 	for i := range stories {
+		if percentileErr == nil {
+			stories[i].Percentile = percentiles[stories[i].ID]
+		}
 		stories[i].Controversy = controversy(stories[i].Score, stories[i].Descendants)
 		tags, err := storyTags(db, stories[i].ID)
 		if err != nil {
