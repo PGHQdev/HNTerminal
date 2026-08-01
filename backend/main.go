@@ -59,6 +59,7 @@ func main() {
 	itemLimit := newRateLimiter(30, 6)
 	faviconLimit := newRateLimiter(120, 20)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
+	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/topics/{section}", topicHandler(db, c, memory))
 	r.With(rateLimitMiddleware(itemLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/item/{id}", itemHandler(c))
 	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
 

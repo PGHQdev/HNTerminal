@@ -36,12 +36,20 @@
   font-weight: 700;
 }
 
-.tabs {
+.tabs,
+.topics {
   display: flex;
   gap: 2px;
 }
 
-.tab {
+.topics {
+  padding: 3px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tab,
+.topic {
   padding: 2px 8px;
   font: inherit;
   color: var(--muted);
@@ -50,7 +58,8 @@
   border-bottom: 2px solid transparent;
   cursor: pointer;
 }
-.tab:hover {
+.tab:hover,
+.topic:hover {
   color: var(--fg);
 }
 /* Keyboard focus only (not mouse clicks): a tight underline-matching ring
@@ -63,7 +72,8 @@
 .tab:focus:not(:focus-visible) {
   outline: none;
 }
-.tab.active {
+.tab.active,
+.topic.active {
   color: var(--fg);
   font-weight: 700;
   border-bottom-color: var(--link);

@@ -53,6 +53,7 @@ type ItemDetail = {
 };
 
 type SectionPayload = { stories: Story[]; stale: boolean };
+type TopicCount = { tag: string; count: number };
 
 async function fetchItem(id: number): Promise<ItemDetail> {
   const res = await fetch(`/api/item/${id}`);
@@ -107,6 +108,12 @@ const SECTIONS = [
   { key: "show", label: "Show" },
   { key: "jobs", label: "Jobs" },
 ];
+
+async function fetchTopics(key: string): Promise<TopicCount[]> {
+  const res = await fetch(`/api/topics/${key}`);
+  if (!res.ok) throw new Error(`topics/${key}: ${res.status}`);
+  return res.json();
+}
 
 async function fetchSection(key: string): Promise<SectionPayload> {
   const res = await fetch(`/api/section/${key}`);
@@ -191,7 +198,13 @@ export function App() {
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
   const [stories] = createResource(section, fetchSection);
-  const rows = createMemo(() => stories()?.stories ?? []);
+  const [topics] = createResource(section, fetchTopics);
+  const [topic, setTopic] = createSignal("");
+  const rows = createMemo(() => {
+    const all = stories()?.stories ?? [];
+    const selected = topic();
+    return selected ? all.filter((story) => story.tags?.includes(selected)) : all;
+  });
 
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
@@ -213,6 +226,7 @@ export function App() {
   createEffect(() => {
     section();
     setCursor(0);
+    setTopic("");
   });
 
   let scrollRef: HTMLDivElement | undefined;
@@ -308,6 +322,18 @@ export function App() {
           </For>
         </nav>
       </header>
+      <nav class="topics" aria-label="Filter by topic">
+        <button class="topic" classList={{ active: topic() === "" }} onClick={() => setTopic("")}>
+          all
+        </button>
+        <For each={topics() ?? []}>
+          {(t) => (
+            <button class="topic" classList={{ active: topic() === t.tag }} onClick={() => setTopic(t.tag)}>
+              {t.tag} {t.count}
+            </button>
+          )}
+        </For>
+      </nav>
       <div class="grid-cols head">
         <span class="num">#</span>
         <span>title</span>
