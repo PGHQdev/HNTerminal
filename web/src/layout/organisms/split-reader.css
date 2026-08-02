@@ -1,0 +1,151 @@
+/* Split Reader layout (ticket 09) — real organism styles, re-derived from the
+   theme variables and ticket 03's prototype (variant A — calm pane).
+   The `.psr` scaffold that lived in layout-picker.css for the ticket-04 stub
+   is removed; this file owns the full surface now. */
+
+.psr {
+  display: grid;
+  grid-template-columns: minmax(380px, 5fr) 6fr;
+  gap: 0;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  border-top: 1px solid var(--theme-rule);
+  font-size: 13px;
+}
+
+/* ── list side ── */
+.psr-list {
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  border-right: 1px solid var(--theme-rule);
+  min-height: 0;
+}
+
+.psr-list:focus {
+  outline: none;
+}
+
+.psr-row {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 14ch;
+  gap: 1ch;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 1ch;
+  border-bottom: 1px solid var(--theme-rule);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.psr-row.cursor {
+  background: var(--theme-selection);
+  color: var(--theme-selection-fg);
+}
+
+.psr-rank { color: var(--theme-muted); }
+.psr-row.cursor .psr-rank { color: inherit; opacity: 0.7; }
+.psr-title { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.psr-pts, .psr-cmt { text-align: right; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
+.psr-row.cursor .psr-pts, .psr-row.cursor .psr-cmt { color: inherit; }
+.psr-vel { text-align: right; color: var(--theme-velocity, var(--theme-focus)); }
+.psr-row.cursor .psr-vel { color: inherit; }
+.psr-domain { overflow: hidden; text-overflow: ellipsis; color: var(--theme-muted); text-align: right; }
+.psr-row.cursor .psr-domain { color: inherit; opacity: 0.7; }
+
+.psr-fold-hint {
+  display: none;
+  padding: 1ch;
+  color: var(--theme-muted);
+}
+
+/* ── pane side ── */
+.psr-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--theme-bg);
+}
+
+.psr-pane-head {
+  min-height: 22px;
+  line-height: 22px;
+  padding: 0 1ch;
+  border-bottom: 1px solid var(--theme-rule);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--theme-muted);
+}
+
+.psr-meta-title,
+.psr-meta-idle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.psr-scroller {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 0.75ch 1.5ch 4ch;
+}
+
+.psr-empty { color: var(--theme-muted); padding: 1ch 0; }
+.psr-error { color: var(--theme-controversy, #c00); }
+
+/* braille spinner — decorates content rather than replacing it */
+.psr-spin {
+  display: inline-block;
+  width: 2ch;
+  color: var(--theme-focus);
+}
+
+/* loading furniture: skeleton blocks hold the pane's shape on cold loads */
+.psr-skel { padding-top: 1em; }
+.psr-skel-comment { margin-top: 1.4em; }
+.psr-skel-line {
+  height: 10px;
+  margin-top: 0.55em;
+  background: var(--theme-muted);
+  opacity: 0.12;
+  animation: psr-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes psr-pulse {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.28; }
+}
+
+/* Variant A — calm: the previous thread dims while the next one loads */
+.psr-dimming { opacity: 0.35; transition: opacity 150ms; }
+
+/* focus indication: accent edge bar on the focused side */
+.psr-list,
+.psr-scroller {
+  box-shadow: inset 3px 0 0 transparent;
+}
+.psr[data-focus="list"] .psr-list { box-shadow: inset 3px 0 0 var(--theme-focus); }
+.psr[data-focus="pane"] .psr-scroller { box-shadow: inset 3px 0 0 var(--theme-focus); }
+
+/* ── narrow-fold: below 1100px the pane collapses, list takes over ──
+   Mirrors ClassicGrid's WIDE_QUERY (min-width: 1100px). */
+.psr-folded {
+  grid-template-columns: 1fr;
+}
+.psr-folded .psr-pane { display: none; }
+.psr-folded .psr-list { border-right: none; }
+.psr-folded .psr-fold-hint { display: block; }
+
+@media (max-width: 1099px) {
+  .psr:not(.psr-folded) {
+    grid-template-columns: 1fr;
+  }
+  .psr:not(.psr-folded) .psr-pane { display: none; }
+  .psr:not(.psr-folded) .psr-list { border-right: none; }
+  .psr:not(.psr-folded) .psr-fold-hint { display: block; }
+}
+
+/* The read-only tree reuses the shared .thread / .comment styles from app.css;
+   the pane just constrains width and relaxes the comment font slightly. */
+.psr-thread .comment { font-size: 13px; }

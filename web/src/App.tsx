@@ -9,7 +9,7 @@ import {
   Show,
 } from "solid-js";
 import { Dialog } from "@kobalte/core/dialog";
-import { ClassicGrid, type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
+import { type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
 import { CommandLine, type CommandLineHandle } from "./layout/molecules/CommandLine";
 import { SearchResults, type SearchResultsHandle } from "./layout/organisms/SearchResults";
 import { ROW_H } from "./layout/columns";
@@ -28,9 +28,16 @@ import { createThemePreference, type ThemeStorage } from "./theme/themePreferenc
 import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import { createLayoutPreference } from "./layout/layoutPreference";
-import { isLayoutId, type LayoutId } from "./layout/layouts";
+import { findLayout, isLayoutId, type LayoutId } from "./layout/layouts";
 import { LayoutPicker } from "./layout/LayoutPicker";
-import { SplitReaderStub } from "./layout/organisms/SplitReaderStub";
+import {
+  ThreadMeta,
+  fetchItem,
+  renderSafeComment,
+  shape,
+  type Comment,
+  type ItemDetail,
+} from "./layout/organisms/threadView";
 import { parseAndDispatch, helpText } from "./commands/dispatch";
 import { WriteBar } from "./layout/molecules/WriteBar";
 import { EditForm } from "./layout/molecules/EditForm";
@@ -66,72 +73,8 @@ function hitToStory(hit: SearchHit): Story {
   };
 }
 
-type Comment = {
-  id: number;
-  by: string;
-  text: string;
-  time: number;
-  children: Comment[];
-};
-
-type ActivityBucket = { start: number; count: number };
-type RelatedStory = { id: number; title: string; url?: string; points: number };
-
-type ItemDetail = {
-  id: number;
-  title: string;
-  url?: string;
-  points: number;
-  by: string;
-  author: { id: string; created: number; karma: number };
-  comments: Comment[];
-  controversy: number;
-  activity?: ActivityBucket[];
-  related?: RelatedStory[];
-  truncated?: boolean;
-};
-
 type SectionPayload = SectionPageResponse & { stale: boolean };
 type TopicCount = { tag: string; count: number };
-
-async function fetchItem(id: number): Promise<ItemDetail> {
-  const res = await fetch(`/api/item/${id}`);
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.message ?? `item/${id}: ${res.status}`);
-  }
-  return res.json();
-}
-
-function fmtDate(unixSeconds: number): string {
-  return unixSeconds ? new Date(unixSeconds * 1000).toLocaleDateString() : "?";
-}
-
-function fmtBucket(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric" });
-}
-
-// Tree-shape summary: total comments, max nesting depth, and widest branching
-// (the largest number of direct replies to any single node).
-function shape(comments: Comment[]): {
-  count: number;
-  depth: number;
-  branch: number;
-} {
-  let count = 0;
-  let depth = 0;
-  let branch = 0;
-  const walk = (nodes: Comment[], d: number) => {
-    branch = Math.max(branch, nodes.length);
-    for (const n of nodes) {
-      count++;
-      depth = Math.max(depth, d);
-      walk(n.children ?? [], d + 1);
-    }
-  };
-  walk(comments, 1);
-  return { count, depth, branch };
-}
 
 // Fixed enumeration — mirrors the backend section table (a small stable set,
 // not worth an endpoint just to fetch six constants).
@@ -734,10 +677,10 @@ export function App() {
       <Show
         when={searchActive()}
         fallback={
-          <Show
-            when={layout() === "split-reader"}
-            fallback={
-              <ClassicGrid
+          (() => {
+            const ActiveLayout = findLayout(layout()).component;
+            return (
+              <ActiveLayout
                 rows={rows()}
                 cursor={cursor()}
                 onCursor={setCursor}
@@ -748,10 +691,8 @@ export function App() {
                   gridHandle = handle;
                 }}
               />
-            }
-          >
-            <SplitReaderStub rows={rows()} cursor={cursor()} />
-          </Show>
+            );
+          })()
         }
       >
         <SearchResults
@@ -809,7 +750,6 @@ function Detail(props: {
   createEffect(() => {
     if (detail()) props.onDetailLoaded?.();
   });
-  const summary = () => shape(detail()?.comments ?? []);
   const writeClient = createHnWriteClient(detectTransport());
   const [username, setUsername] = createSignal<string | null>(null);
 
@@ -864,42 +804,7 @@ function Detail(props: {
             <Show when={detail()}>
               {(d) => (
                 <>
-                  <div class="dmeta muted">
-                    {d().points} points · by {d().by} (karma {d().author.karma},
-                    since {fmtDate(d().author.created)}) · {summary().count}{" "}
-                    comments · depth {summary().depth} · branch{" "}
-                    {summary().branch}
-                    <Show when={d().controversy >= 1}>
-                      <span class="ctv">
-                        {" "}· controversy {d().controversy.toFixed(1)}×
-                      </span>
-                    </Show>
-                    <Show when={d().truncated}>
-                      <span class="stale"> · comments truncated at safety limit</span>
-                    </Show>
-                  </div>
-                  <Show when={(d().activity?.length ?? 0) > 0}>
-                    <div class="activity" aria-label="Comment activity by hour">
-                      <span class="activity-label">activity</span>
-                      <For each={d().activity}>
-                        {(bucket) => (
-                          <span
-                            class="activity-bar"
-                            title={`${fmtBucket(bucket.start)}: ${bucket.count} comments`}
-                            style={{ "--n": String(bucket.count) }}
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                  <Show when={(d().related?.length ?? 0) > 0}>
-                    <section class="related" aria-label="Related stories">
-                      <span class="related-label">related</span>
-                      <For each={d().related}>
-                        {(story) => <a href={story.url ?? `https://news.ycombinator.com/item?id=${story.id}`}>{story.title} ({story.points})</a>}
-                      </For>
-                    </section>
-                  </Show>
+                  <ThreadMeta detail={d()} />
                   <div class="thread">
                     <For each={d().comments}>
                       {(c) => (
@@ -926,43 +831,6 @@ function Detail(props: {
       </Dialog.Portal>
     </Dialog>
   );
-}
-
-const COMMENT_TAGS = new Set(["P", "A", "I", "B", "PRE", "CODE", "BLOCKQUOTE", "UL", "OL", "LI"]);
-
-function renderSafeComment(target: HTMLElement, raw: string) {
-  const parsed = new DOMParser().parseFromString(`<div>${raw}</div>`, "text/html").body.firstElementChild;
-  if (!parsed) return;
-  const copy = (source: Node, destination: Node) => {
-    if (source.nodeType === Node.TEXT_NODE) {
-      destination.appendChild(document.createTextNode(source.textContent ?? ""));
-      return;
-    }
-    if (!(source instanceof HTMLElement)) return;
-    if (["SCRIPT", "STYLE", "IFRAME", "IMG", "SVG", "OBJECT"].includes(source.tagName)) return;
-    if (!COMMENT_TAGS.has(source.tagName)) {
-      source.childNodes.forEach((child) => copy(child, destination));
-      return;
-    }
-    const element = document.createElement(source.tagName.toLowerCase());
-    if (source.tagName === "A") {
-      const href = source.getAttribute("href") ?? "";
-      try {
-        const url = new URL(href);
-        if (url.protocol === "http:" || url.protocol === "https:") {
-          element.setAttribute("href", url.href);
-          element.setAttribute("target", "_blank");
-          element.setAttribute("rel", "noopener noreferrer");
-        }
-      } catch {
-        // Unsafe or relative links are rendered as text without navigation.
-      }
-    }
-    source.childNodes.forEach((child) => copy(child, element));
-    destination.appendChild(element);
-  };
-  target.replaceChildren();
-  parsed.childNodes.forEach((child) => copy(child, target));
 }
 
 function CommentNode(props: {

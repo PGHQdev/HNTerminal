@@ -1,6 +1,6 @@
-/* Stub styles for ticket 04's SplitReaderStub + LayoutPicker.
-   The real pane styles are re-derived at implementation from the theme
-   variables and ticket 03's prototype. */
+/* LayoutPicker styles (ticket 04). The Split Reader's `.psr` scaffold lived
+   here while the organism was a stub; the real pane styles now live in
+   organisms/split-reader.css. */
 
 .layout-option {
   display: grid;
@@ -37,60 +37,3 @@
 .layout-option-hint { grid-row: 3; color: var(--theme-muted); font-size: 12px; }
 .layout-option-active { grid-row: 1 / -1; grid-column: 2; align-self: center; color: var(--theme-focus); }
 
-/* minimal split scaffold so the switch is visible */
-.psr {
-  display: grid;
-  grid-template-columns: minmax(380px, 5fr) 6fr;
-  gap: 0;
-  min-height: 0;
-  flex: 1;
-  border-top: 1px solid var(--theme-rule);
-  font-size: 13px;
-}
-
-.psr-list {
-  overflow-y: auto;
-  border-right: 1px solid var(--theme-rule);
-  min-height: 0;
-}
-
-.psr-row {
-  display: grid;
-  grid-template-columns: 3ch minmax(0, 1fr) 5ch 14ch;
-  gap: 1ch;
-  height: 22px;
-  line-height: 22px;
-  padding: 0 1ch;
-  border-bottom: 1px solid var(--theme-rule);
-  white-space: nowrap;
-}
-
-.psr-row.cursor {
-  background: var(--theme-selection);
-  color: var(--theme-selection-fg);
-}
-
-.psr-rank, .psr-cmt, .psr-domain { color: var(--theme-muted); }
-.psr-row.cursor .psr-rank, .psr-row.cursor .psr-cmt, .psr-row.cursor .psr-domain { color: inherit; opacity: 0.75; }
-.psr-title { overflow: hidden; text-overflow: ellipsis; }
-.psr-cmt { text-align: right; }
-.psr-domain { overflow: hidden; text-overflow: ellipsis; text-align: right; }
-
-.psr-pane { display: flex; flex-direction: column; min-height: 0; }
-
-.psr-pane-head {
-  min-height: 22px;
-  line-height: 22px;
-  padding: 0 1ch;
-  border-bottom: 1px solid var(--theme-rule);
-  color: var(--theme-muted);
-}
-
-.psr-scroller { overflow-y: auto; flex: 1; min-height: 0; padding: 0.75ch 1.5ch; }
-.psr-empty { color: var(--theme-muted); }
-
-@media (max-width: 1100px) {
-  .psr { grid-template-columns: 1fr; }
-  .psr-pane { display: none; }
-  .psr-list { border-right: none; }
-}

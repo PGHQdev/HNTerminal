@@ -3,9 +3,9 @@ import { parseAndDispatch, helpText } from "../../src/commands/dispatch";
 import type { CommandContext } from "../../src/commands/types";
 
 function mockCtx(over: Partial<CommandContext> = {}): CommandContext & {
-  calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string };
+  calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string };
 } {
-  const calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string } = {};
+  const calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string } = {};
   return {
     calls,
     section: "top",
@@ -15,6 +15,8 @@ function mockCtx(over: Partial<CommandContext> = {}): CommandContext & {
     exitSearch: () => { calls.exit = true; },
     openThemePicker: () => { calls.themeOpen = true; },
     setThemeById: (id) => { calls.themeId = id; return id === "amber-crt"; },
+    openLayoutPicker: () => { calls.layoutOpen = true; },
+    setLayoutById: (id) => { calls.layoutId = id; return id === "split-reader"; },
     ...over,
   };
 }
@@ -70,15 +72,23 @@ describe("parseAndDispatch", () => {
     expect(ctx.calls.exit).toBe(true);
   });
   test("stubs", () => {
-    expect(parseAndDispatch("layout", mockCtx())).toEqual({
-      kind: "status", message: "layout: picker not shipped yet", clearPrompt: true,
-    });
     expect(parseAndDispatch("filter", mockCtx())).toEqual({
       kind: "status", message: "topic: use the topics row for now", clearPrompt: true,
     });
     expect(parseAndDispatch("rising", mockCtx())).toEqual({
       kind: "status", message: "rising: automatic when wide; toggle later", clearPrompt: true,
     });
+  });
+  test("layout opens picker and sets by id", () => {
+    const ctx = mockCtx();
+    expect(parseAndDispatch("layout", ctx)).toEqual({ kind: "status", message: "layout", clearPrompt: true });
+    expect(ctx.calls.layoutOpen).toBe(true);
+    const ctx2 = mockCtx();
+    const bad = parseAndDispatch("layout nope", ctx2);
+    expect(bad).toEqual({ kind: "status", message: "layout: unknown nope", clearPrompt: false });
+    const ctx3 = mockCtx();
+    parseAndDispatch("layout split-reader", ctx3);
+    expect(ctx3.calls.layoutId).toBe("split-reader");
   });
   test("help lists commands", () => {
     const r = parseAndDispatch("help", mockCtx());

@@ -13,12 +13,12 @@ test("slash focuses cmdline input", async ({ page }) => {
   await expect(input).toBeFocused();
 });
 
-test("layout command shows stub status", async ({ page }) => {
+test("layout command opens the layout picker", async ({ page }) => {
   const input = page.locator("input.cmdline-input");
   await page.keyboard.press("/");
   await input.fill("layout");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".cmdline-status")).toContainText("picker not shipped");
+  await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
 });
 
 test("new command selects New tab", async ({ page }) => {
@@ -42,7 +42,7 @@ test("question mark shows full help text", async ({ page }) => {
   await page.keyboard.press("?");
   const status = page.locator(".cmdline-status");
   await expect(status).toContainText("search");
-  await expect(status).toContainText("(stub) layout picker");
+  await expect(status).toContainText("open picker or set layout");
   await expect(status).toContainText("(stub) rising toggle");
 });
 
@@ -53,6 +53,6 @@ test("help command shows full help text", async ({ page }) => {
   await page.keyboard.press("Enter");
   const status = page.locator(".cmdline-status");
   await expect(status).toContainText("search");
-  await expect(status).toContainText("(stub) layout picker");
+  await expect(status).toContainText("open picker or set layout");
   await expect(status).toContainText("(stub) rising toggle");
 });

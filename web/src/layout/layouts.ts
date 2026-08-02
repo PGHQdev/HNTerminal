@@ -1,8 +1,14 @@
-// PROTOTYPE-ish stub that is expected to survive into implementation — the
-// registry data shape and ids are the decision under test here
-// (.scratch/layout-switcher/issues/04-picker-and-command-surface-stub.md).
-// Components land separately; this module holds only ids + display metadata,
-// the themes.ts precedent.
+// The layout registry (ticket 02/04). Theme-registry precedent: `themes.ts`.
+// Each entry carries the display metadata the picker renders PLUS the view
+// component App renders over shared state — layouts are views over App-owned
+// signals (section, cursor, rows), never owners of them. The id set and the
+// metadata shape were the ticket-04 decision under test; the component slot
+// fills in at ticket 09.
+
+import type { Component } from "solid-js";
+import type { LayoutProps } from "./types";
+import { ClassicGrid } from "./organisms/ClassicGrid";
+import { SplitReader } from "./organisms/SplitReader";
 
 export const LAYOUT_IDS = ["classic-grid", "split-reader"] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
@@ -12,6 +18,7 @@ export type LayoutDefinition = {
   name: string;
   tagline: string;
   hint: string;
+  component: Component<LayoutProps>;
 };
 
 export const DEFAULT_LAYOUT: LayoutId = "classic-grid";
@@ -22,12 +29,14 @@ export const LAYOUTS: readonly LayoutDefinition[] = [
     name: "Classic Grid",
     tagline: "ruled grid, fastest scan",
     hint: "j/k move · Enter thread",
+    component: ClassicGrid,
   },
   {
     id: "split-reader",
     name: "Split Reader",
     tagline: "list + discussion pane, thread follows the cursor",
     hint: "h/l pane · j/k scroll",
+    component: SplitReader,
   },
 ];
 
