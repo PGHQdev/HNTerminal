@@ -1,0 +1,22 @@
+set windows-shell := ["pwsh.exe", "-NoLogo", "-Command"]
+
+test:
+  go test ./...
+
+vet:
+  go vet ./...
+
+fmt:
+  go fmt ./...
+
+race:
+  CGO_ENABLED=1 go test -race -run TestEmbed_Race ./...
+
+write-tests PROMPT:
+  claude --agent test-writer "{{PROMPT}}"
+
+review-tests PROMPT:
+  claude --agent test-reviewer "{{PROMPT}}"
+
+write-code PROMPT:
+  claude --agent engineer "{{PROMPT}}"

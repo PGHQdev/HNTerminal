@@ -7,9 +7,15 @@ import (
 	"testing"
 )
 
-type stubEmbedder struct{ vecs map[string][]float32 }
+type stubEmbedder struct {
+	vecs map[string][]float32
+	fn   func(string) ([]float32, error)
+}
 
 func (s stubEmbedder) Embed(text string) ([]float32, error) {
+	if s.fn != nil {
+		return s.fn(text)
+	}
 	if v, ok := s.vecs[text]; ok {
 		return v, nil
 	}
@@ -116,10 +122,12 @@ func TestClassifyStoryWithSemantic(t *testing.T) {
 		"ai":       {1, 0, 0},
 		"security": {0, 1, 0},
 	}
+	// Must miss domain + keyword shortcuts so the semantic pass runs.
+	text := "zzzz unrelated jailbreak tooling"
 	emb := stubEmbedder{vecs: map[string][]float32{
-		"llm jailbreak tools": {0.9, 0.8, 0},
+		text: {0.9, 0.8, 0},
 	}}
-	got := classifyStory("llm jailbreak tools", "", "https://example.com/x", emb)
+	got := classifyStory(text, "", "https://example.com/x", emb)
 	want := []string{"ai", "security"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)

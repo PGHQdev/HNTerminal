@@ -40,8 +40,9 @@ func inferTags(title, text string) []string {
 	return tags
 }
 
-// classifyStory unions domain, semantic (when emb is non-nil), and keyword tags,
-// then falls back to other when nothing matched.
+// classifyStory unions domain and keyword tags first. Semantic embedding runs
+// only when those cheaper signals found nothing — MiniLM is on-CPU and was
+// previously invoked for every story inside the poll write path.
 func classifyStory(title, text, url string, emb Embedder) []string {
 	seen := make(map[string]struct{})
 	var tags []string
@@ -55,10 +56,10 @@ func classifyStory(title, text, url string, emb Embedder) []string {
 		}
 	}
 	add(domainTags(hostname(url)))
-	if emb != nil && len(tagPrototypes) > 0 {
+	add(inferTags(title, text))
+	if len(tags) == 0 && emb != nil && len(tagPrototypes) > 0 {
 		add(semanticTags(title, text, emb, tagPrototypes))
 	}
-	add(inferTags(title, text))
 	if len(tags) == 0 {
 		return []string{"other"}
 	}

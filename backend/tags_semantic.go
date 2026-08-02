@@ -100,7 +100,11 @@ func semanticTags(title, text string, emb Embedder, prototypes map[string][]floa
 	}
 	input := classifyInput(title, text)
 	vec, err := emb.Embed(input)
-	if err != nil || len(vec) == 0 {
+	if err != nil {
+		log.Printf("topic classifier: embed failed: %v", err)
+		return nil
+	}
+	if len(vec) == 0 {
 		return nil
 	}
 

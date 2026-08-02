@@ -32,3 +32,52 @@ func TestStoryTagsAreReplacedOnEachPoll(t *testing.T) {
 		t.Errorf("tags after replacement = %v, want [other]", tags)
 	}
 }
+
+func TestClassifyStorySkipsSemanticWhenCheapTagsHit(t *testing.T) {
+	calls := 0
+	emb := stubEmbedder{fn: func(string) ([]float32, error) {
+		calls++
+		return []float32{1, 0, 0}, nil
+	}}
+	got := classifyStory("Hello world", "", "https://github.com/foo/bar", emb)
+	if calls != 0 {
+		t.Fatalf("semantic called %d times; want 0 when domain/keywords hit", calls)
+	}
+	if !reflect.DeepEqual(got, []string{"open-source"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestClassifyStoryUsesSemanticWhenCheapTagsMiss(t *testing.T) {
+	savedProtos := tagPrototypes
+	defer func() { tagPrototypes = savedProtos }()
+	tagPrototypes = map[string][]float32{
+		"ai": {1, 0, 0},
+	}
+	text := "zzzz unrelated headline"
+	emb := stubEmbedder{vecs: map[string][]float32{
+		text: {1, 0, 0},
+	}}
+	got := classifyStory(text, "", "https://example.com/x", emb)
+	if !reflect.DeepEqual(got, []string{"ai"}) {
+		t.Fatalf("got %v want [ai]", got)
+	}
+}
+
+func TestCachingEmbedderHits(t *testing.T) {
+	calls := 0
+	inner := stubEmbedder{fn: func(string) ([]float32, error) {
+		calls++
+		return []float32{1, 2, 3}, nil
+	}}
+	c := NewCachingEmbedder(inner)
+	if _, err := c.Embed("same"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Embed("same"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls=%d want 1", calls)
+	}
+}

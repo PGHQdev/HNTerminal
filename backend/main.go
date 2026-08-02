@@ -30,7 +30,7 @@ func main() {
 	}
 	defer db.Close()
 
-	storyEmbedder = initStoryEmbedder()
+	storyEmbedder = NewCachingEmbedder(initStoryEmbedder())
 
 	c := newCache(os.Getenv("REDIS_ADDR"))
 	defer c.close()
