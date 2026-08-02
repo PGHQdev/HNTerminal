@@ -653,7 +653,7 @@ function Detail(props: { story: Story; onClose: () => void; onStatus: (message: 
   const [detail] = createResource(() => props.story.id, fetchItem);
   const summary = () => shape(detail()?.comments ?? []);
   const writeClient = createHnWriteClient(detectTransport());
-  const [username] = createSignal<string | null>(null);
+  const [username, setUsername] = createSignal<string | null>(null);
 
   // `c` collapses/expands the thread focus is inside; when focus hasn't reached
   // a comment yet (dialog just opened) it falls back to the first thread, so the
@@ -695,7 +695,13 @@ function Detail(props: { story: Story; onClose: () => void; onStatus: (message: 
                 ×
               </Dialog.CloseButton>
             </div>
-            <WriteBar itemId={props.story.id} onStatus={props.onStatus} />
+            <WriteBar
+              itemId={props.story.id}
+              onStatus={props.onStatus}
+              onSession={(state) => {
+                setUsername(state.kind === "connected" ? state.username : null);
+              }}
+            />
 
             <Show when={detail()}>
               {(d) => (

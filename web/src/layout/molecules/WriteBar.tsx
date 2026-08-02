@@ -1,5 +1,5 @@
-import { createSignal, Show } from "solid-js";
-import { createHnWriteClient } from "../../hnWrite/client";
+import { createSignal, onMount, Show } from "solid-js";
+import { createHnWriteClient, probeWriteSession, writeSessionLabel, type WriteSessionState } from "../../hnWrite/client";
 import { runWriteAction } from "../../hnWrite/actions";
 import { detectTransport } from "../../hnWrite/browserTransport";
 import { hnItemUrl, hnReplyUrl } from "../../hnWrite/deepLinks";
@@ -10,10 +10,22 @@ function openExternal(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export function WriteBar(props: { itemId: number; onStatus: (message: string) => void }) {
+export function WriteBar(props: {
+  itemId: number;
+  onStatus: (message: string) => void;
+  onSession?: (state: WriteSessionState) => void;
+}) {
   const client = createHnWriteClient(detectTransport());
   const [pending, setPending] = createSignal(false);
   const [submitOpen, setSubmitOpen] = createSignal(false);
+  const [sessionLabel, setSessionLabel] = createSignal<string | null>(null);
+
+  onMount(() => {
+    void probeWriteSession(client).then((state) => {
+      setSessionLabel(writeSessionLabel(state));
+      props.onSession?.(state);
+    });
+  });
 
   const act = async (
     op: "upvote" | "reply",
@@ -44,6 +56,9 @@ export function WriteBar(props: { itemId: number; onStatus: (message: string) =>
 
   return (
     <>
+      <Show when={sessionLabel()}>
+        {(label) => <p class="write-status muted">{label()}</p>}
+      </Show>
       <div class="write-bar" aria-label="Write actions">
         <button
           type="button"
