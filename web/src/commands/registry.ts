@@ -8,13 +8,13 @@ function runSearch(ctx: CommandContext, args: string[]): DispatchResult {
 }
 
 function runSection(ctx: CommandContext, args: string[]): DispatchResult {
-  const key = args[0];
-  if (!key || !SECTION_KEYS.includes(key as (typeof SECTION_KEYS)[number])) {
-    return {
-      kind: "status",
-      message: `section: unknown ${key ?? ""}`.trimEnd(),
-      clearPrompt: false,
-    };
+  const raw = args[0];
+  if (!raw) {
+    return { kind: "status", message: "section: unknown", clearPrompt: false };
+  }
+  const key = raw.toLowerCase();
+  if (!SECTION_KEYS.includes(key as (typeof SECTION_KEYS)[number])) {
+    return { kind: "status", message: `section: unknown ${raw}`, clearPrompt: false };
   }
   ctx.setSection(key);
   return { kind: "status", message: key, clearPrompt: true };

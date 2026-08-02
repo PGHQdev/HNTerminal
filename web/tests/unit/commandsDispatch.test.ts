@@ -42,6 +42,17 @@ describe("parseAndDispatch", () => {
     parseAndDispatch("jobs", ctx2);
     expect(ctx2.calls.section).toBe("jobs");
   });
+  test("section arg is case-insensitive", () => {
+    const ctx = mockCtx();
+    parseAndDispatch("section NEW", ctx);
+    expect(ctx.calls.section).toBe("new");
+  });
+  test("invalid section arg", () => {
+    const ctx = mockCtx();
+    const r = parseAndDispatch("section bogus", ctx);
+    expect(ctx.calls.section).toBeUndefined();
+    expect(r).toEqual({ kind: "status", message: "section: unknown bogus", clearPrompt: false });
+  });
   test("theme open and set", () => {
     const ctx = mockCtx();
     expect(parseAndDispatch("theme", ctx)).toMatchObject({ kind: "status", clearPrompt: true });
