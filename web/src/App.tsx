@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import { Dialog } from "@kobalte/core/dialog";
 import { ClassicGrid, type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
-import { SearchPalette } from "./layout/molecules/SearchPalette";
+import { CommandLine, type CommandLineHandle } from "./layout/molecules/CommandLine";
 import { SearchResults, type SearchResultsHandle } from "./layout/organisms/SearchResults";
 import { ROW_H } from "./layout/columns";
 import { fmtAge } from "./layout/format";
@@ -25,8 +25,9 @@ import {
   type SectionPageResponse,
 } from "./section/pagination";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
-import type { ThemeId } from "./theme/themes";
+import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
+import { parseAndDispatch, helpText } from "./commands/dispatch";
 import "./theme/themes.css";
 import "./app.css";
 
@@ -302,12 +303,13 @@ export function App() {
   });
 
   const [searchActive, setSearchActive] = createSignal(false);
-  const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [searchHits, setSearchHits] = createSignal<SearchHit[]>([]);
   const [searchCursor, setSearchCursor] = createSignal(0);
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
+  const [cmdValue, setCmdValue] = createSignal("");
+  const [cmdStatus, setCmdStatus] = createSignal("");
 
   createEffect(() => {
     if (!searchActive()) return;
@@ -342,9 +344,18 @@ export function App() {
 
   let gridHandle: ClassicGridHandle | undefined;
   let searchHandle: SearchResultsHandle | undefined;
+  let cmdlineHandle: CommandLineHandle | undefined;
+
+  const focusCmdline = () => cmdlineHandle?.focus();
+
+  const enterSearch = (q: string) => {
+    setSearchActive(true);
+    setSearchQuery(q);
+    setCmdStatus("");
+    queueMicrotask(() => cmdlineHandle?.blur());
+  };
 
   const exitSearch = () => {
-    setPaletteOpen(false);
     setSearchActive(false);
     setSearchQuery("");
     setSearchHits([]);
@@ -354,16 +365,45 @@ export function App() {
     queueMicrotask(() => gridHandle?.focus());
   };
 
-  const openSearchPalette = () => {
-    setSearchActive(true);
-    setPaletteOpen(true);
-  };
+  const cmdlineStatus = createMemo(() => {
+    const feedback = cmdStatus();
+    if (feedback) return feedback;
+    if (searchActive()) {
+      const parts = ["search"];
+      const q = searchQuery().trim();
+      if (q && shouldFetchSearchQuery(q)) {
+        parts.push(`${searchHits().length} hits`);
+      }
+      return parts.join(" · ");
+    }
+    const parts = [section()];
+    const loaded = accumulated().length;
+    const tot = total();
+    if (tot > loaded) parts.push(`loaded ${loaded} of ${tot}`);
+    return parts.join(" · ");
+  });
 
-  const onPaletteOpenChange = (open: boolean) => {
-    setPaletteOpen(open);
-    if (!open) {
-      if (!searchQuery().trim()) exitSearch();
-      else queueMicrotask(() => searchHandle?.focus());
+  const shouldShowCmdStatus = (message: string) =>
+    message.includes("\n") || message.includes(":") || message.includes("unknown");
+
+  const handleCmdSubmit = (line: string) => {
+    const result = parseAndDispatch(line, {
+      section: section(),
+      searchActive: searchActive(),
+      setSection,
+      enterSearch,
+      exitSearch,
+      openThemePicker: () => setThemePickerOpen(true),
+      setThemeById: (id) => {
+        if (!isThemeId(id)) return false;
+        selectTheme(id);
+        return true;
+      },
+    });
+    if (result.kind === "noop") return;
+    if (result.kind === "status") {
+      setCmdStatus(shouldShowCmdStatus(result.message) ? result.message : "");
+      if (result.clearPrompt) setCmdValue("");
     }
   };
 
@@ -389,19 +429,40 @@ export function App() {
   const onKey = (e: KeyboardEvent) => {
     if (selected() || themePickerOpen()) return;
     const target = e.target as HTMLElement | null;
-    if (target?.matches("input, textarea, select, [contenteditable=\"true\"]")) return;
+    const inCmdline = target?.classList.contains("cmdline-input") ?? false;
+    if (target?.matches("input, textarea, select, [contenteditable=\"true\"]") && !inCmdline) return;
 
-    if (e.key === "/" || e.key === "s") {
+    if (inCmdline) {
+      if (e.key === "?") {
+        e.preventDefault();
+        setCmdStatus(helpText());
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cmdlineHandle?.blur();
+        setCmdStatus("");
+        return;
+      }
+      return;
+    }
+
+    if (e.key === "/" || e.key === "s" || e.key === ":") {
       e.preventDefault();
-      openSearchPalette();
+      focusCmdline();
+      return;
+    }
+
+    if (e.key === "?") {
+      e.preventDefault();
+      setCmdStatus(helpText());
       return;
     }
 
     if (searchActive()) {
       switch (e.key) {
         case "Escape":
-          if (paletteOpen()) onPaletteOpenChange(false);
-          else if (!searchQuery().trim()) exitSearch();
+          if (!searchQuery().trim()) exitSearch();
           else exitSearch();
           break;
         case "j":
@@ -503,11 +564,6 @@ export function App() {
             </button>
           )}
         </For>
-        <Show when={!searchActive() && total() > accumulated().length}>
-          <span class="loaded-count" role="status">
-            loaded {accumulated().length} of {total()}
-          </span>
-        </Show>
       </nav>
 
       <Show when={!searchActive() && sectionError()}>
@@ -552,11 +608,14 @@ export function App() {
         />
       </Show>
 
-      <SearchPalette
-        open={paletteOpen()}
-        query={searchQuery()}
-        onQuery={setSearchQuery}
-        onOpenChange={onPaletteOpenChange}
+      <CommandLine
+        status={cmdlineStatus()}
+        value={cmdValue()}
+        onValue={setCmdValue}
+        onSubmit={handleCmdSubmit}
+        onReady={(handle) => {
+          cmdlineHandle = handle;
+        }}
       />
 
       <Show when={selected()}>

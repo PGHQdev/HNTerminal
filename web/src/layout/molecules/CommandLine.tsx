@@ -23,7 +23,7 @@ export function CommandLine(props: {
 
   return (
     <footer class="cmdline">
-      <div class="cmdline-status" role="status">
+      <div class="cmdline-status" role="status" aria-live="polite">
         {props.status}
       </div>
       <label class="cmdline-field">
@@ -35,6 +35,7 @@ export function CommandLine(props: {
           class="cmdline-input"
           type="text"
           value={props.value}
+          aria-label="Search or command"
           placeholder="search or command · help"
           autocomplete="off"
           autocorrect="off"
