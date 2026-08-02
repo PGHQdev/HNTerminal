@@ -65,3 +65,32 @@ test("search overlay takes over the whole view in both layouts", async ({ page }
   await expect(page.locator(".psr-scroller")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-layout", "split-reader");
 });
+
+test("search mode is never a trap: focused-Escape, tab click, and status hint", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".grid-cols.row").first()).toBeVisible();
+
+  // Enter search and leave focus inside the input (the trap state).
+  await page.keyboard.press("/");
+  await page.locator("input.cmdline-input").fill("algo");
+  await page.keyboard.press("Enter");
+  // Re-focus the input to simulate the focused-cmdline state after submission.
+  await page.locator("input.cmdline-input").focus();
+
+  // Status line advertises the exit.
+  await expect(page.locator(".cmdline-status")).toContainText("esc exits");
+
+  // One Escape from a focused input must leave search mode entirely.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".search-results")).toHaveCount(0);
+  await expect(page.locator(".grid-cols.row").first()).toBeVisible();
+
+  // Entering search again, then clicking a section tab exits too.
+  await page.keyboard.press("/");
+  await page.locator("input.cmdline-input").fill("algo");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".search-results")).toBeVisible();
+  await page.getByRole("tab", { name: "New" }).click();
+  await expect(page.locator(".search-results")).toHaveCount(0);
+  await expect(page.locator(".grid-cols.row").first()).toBeVisible();
+});

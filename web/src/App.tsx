@@ -397,6 +397,7 @@ export function App() {
       if (q && shouldFetchSearchQuery(q)) {
         parts.push(`${searchHits().length} hits`);
       }
+      parts.push("esc exits");
       return parts.join(" · ");
     }
     const parts = [section()];
@@ -471,6 +472,9 @@ export function App() {
         e.preventDefault();
         cmdlineHandle?.blur();
         setCmdStatus("");
+        // One Escape always leaves search mode — blurring the input must not
+        // strand the user on the results view.
+        if (searchActive()) exitSearch();
         return;
       }
       return;
@@ -588,7 +592,12 @@ export function App() {
                 role="tab"
                 aria-selected={section() === s.key ? "true" : "false"}
                 classList={{ active: section() === s.key }}
-                onClick={() => setSection(s.key)}
+                onClick={() => {
+                // Clicking a tab expresses intent to browse; search mode must
+                // not keep the results view pinned over it.
+                if (searchActive()) exitSearch();
+                setSection(s.key);
+              }}
               >
                 {s.label}
               </button>
