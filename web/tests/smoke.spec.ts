@@ -4,11 +4,14 @@ test("loads sections, opens a story, and collapses a comment thread", async ({ p
   await page.route("**/api/section/*", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify([{
-      id: 1, title: "Smoke story", url: "https://example.com", score: 42,
-      descendants: 1, by: "smoke", time: 1_800_000_000, type: "story",
-      velocity: 3, heat: 0.5, controversy: 0.2,
-    }]),
+    body: JSON.stringify({
+      stories: [{
+        id: 1, title: "Smoke story", url: "https://example.com", score: 42,
+        descendants: 1, by: "smoke", time: 1_800_000_000, type: "story",
+        velocity: 3, heat: 0.5, controversy: 0.2,
+      }],
+      page: 0, pageSize: 100, total: 1, totalPages: 1, hasMore: false,
+    }),
   }));
   await page.route("**/api/item/*", (route) => route.fulfill({
     status: 200,

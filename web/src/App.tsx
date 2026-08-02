@@ -17,6 +17,12 @@ import { fmtAge } from "./layout/format";
 import type { Story } from "./layout/types";
 import { fetchSearch, shouldFetchSearchQuery } from "./search/api";
 import type { SearchHit } from "./search/types";
+import {
+  appendStories,
+  SECTION_PAGE_SIZE,
+  shouldPrefetchNext,
+  type SectionPageResponse,
+} from "./section/pagination";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
@@ -64,7 +70,7 @@ type ItemDetail = {
   truncated?: boolean;
 };
 
-type SectionPayload = { stories: Story[]; stale: boolean };
+type SectionPayload = SectionPageResponse & { stale: boolean };
 type TopicCount = { tag: string; count: number };
 
 async function fetchItem(id: number): Promise<ItemDetail> {
@@ -123,13 +129,17 @@ async function fetchTopics(key: string): Promise<TopicCount[]> {
   return res.json();
 }
 
-async function fetchSection(key: string): Promise<SectionPayload> {
-  const res = await fetch(`/api/section/${key}`);
+async function fetchSectionPage(key: string, page: number): Promise<SectionPayload> {
+  const res = await fetch(`/api/section/${key}?page=${page}`);
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message ?? `section/${key}: ${res.status}`);
   }
-  return { stories: await res.json(), stale: res.headers.get("X-HNTerminal-Stale") === "true" };
+  const payload: SectionPageResponse = await res.json();
+  if (payload.pageSize !== SECTION_PAGE_SIZE) {
+    throw new Error(`section/${key}: unexpected page size`);
+  }
+  return { ...payload, stale: res.headers.get("X-HNTerminal-Stale") === "true" };
 }
 
 // New/unread, per device, no server state (localStorage only). HN item ids
@@ -175,11 +185,71 @@ export function App() {
 
   // Section is in-memory state, not a route — switching refetches, no navigation.
   const [section, setSection] = createSignal("top");
-  const [stories] = createResource(section, fetchSection);
+  // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
+  // since the list underneath changes.
+  const [cursor, setCursor] = createSignal(0);
   const [topics] = createResource(section, fetchTopics);
+  const [accumulated, setAccumulated] = createSignal<Story[]>([]);
+  const [loadedPages, setLoadedPages] = createSignal(0);
+  const [total, setTotal] = createSignal(0);
+  const [totalPages, setTotalPages] = createSignal(0);
+  const [pageInFlight, setPageInFlight] = createSignal(false);
+  const [sectionError, setSectionError] = createSignal<Error | null>(null);
+  const [stale, setStale] = createSignal(false);
+  let sectionRequest = 0;
+
+  const loadPage = async (key: string, page: number, request: number) => {
+    setPageInFlight(true);
+    try {
+      const result = await fetchSectionPage(key, page);
+      if (request !== sectionRequest || key !== section()) return;
+      setAccumulated((current) => (page === 0 ? result.stories : appendStories(current, result.stories)));
+      setLoadedPages((current) => Math.max(current, result.page + 1));
+      setTotal(result.total);
+      setTotalPages(result.totalPages);
+      if (page === 0) setStale(result.stale);
+      setSectionError(null);
+    } catch (err) {
+      if (request === sectionRequest && key === section()) {
+        setSectionError(err instanceof Error ? err : new Error(String(err)));
+      }
+    } finally {
+      if (request === sectionRequest && key === section()) setPageInFlight(false);
+    }
+  };
+
+  createEffect(() => {
+    const key = section();
+    const request = ++sectionRequest;
+    setAccumulated([]);
+    setLoadedPages(0);
+    setTotal(0);
+    setTotalPages(0);
+    setPageInFlight(false);
+    setSectionError(null);
+    setStale(false);
+    void loadPage(key, 0, request);
+  });
+
+  createEffect(() => {
+    const key = section();
+    const page = loadedPages();
+    if (
+      shouldPrefetchNext({
+        cursor: cursor(),
+        loadedCount: accumulated().length,
+        loadedPages: page,
+        totalPages: totalPages(),
+        inFlight: pageInFlight(),
+      })
+    ) {
+      void loadPage(key, page, sectionRequest);
+    }
+  });
+
   const [topic, setTopic] = createSignal("");
   const rows = createMemo(() => {
-    const all = stories()?.stories ?? [];
+    const all = accumulated();
     const selected = topic();
     return selected ? all.filter((story) => story.tags?.includes(selected)) : all;
   });
@@ -198,9 +268,6 @@ export function App() {
     if (list.length) persistHighwater(list.map((s) => s.id));
   });
 
-  // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
-  // since the list underneath changes.
-  const [cursor, setCursor] = createSignal(0);
   createEffect(() => {
     section();
     setCursor(0);
@@ -411,16 +478,16 @@ export function App() {
         </For>
       </nav>
 
-      <Show when={!searchActive() && stories.error}>
-        <p class="msg">Failed to load: {String(stories.error)}</p>
+      <Show when={!searchActive() && sectionError()}>
+        <p class="msg">Failed to load: {String(sectionError())}</p>
       </Show>
-      <Show when={!searchActive() && stories()?.stale}>
+      <Show when={!searchActive() && stale()}>
         <p class="msg stale" role="status">Showing cached data while Hacker News is unavailable.</p>
       </Show>
-      <Show when={!searchActive() && stories.loading}>
+      <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
         <p class="msg">Loading…</p>
       </Show>
-      <Show when={!searchActive() && !stories.loading && !stories.error && rows().length === 0}>
+      <Show when={!searchActive() && !pageInFlight() && !sectionError() && rows().length === 0}>
         <p class="msg">No stories in this section.</p>
       </Show>
 

@@ -32,7 +32,11 @@ const belowMinCount = Array.from({ length: 5 }, (_, index) => ({
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/section/*", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(stories) }),
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ stories, page: 0, pageSize: 100, total: stories.length, totalPages: 1, hasMore: false }),
+    }),
   );
   await page.route("**/api/topics/*", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
@@ -65,7 +69,18 @@ test("narrow viewport hides rising", async ({ page }) => {
 
 test("wide viewport hides rising when fewer than RISING_MIN_COUNT stories qualify", async ({ page }) => {
   await page.route("**/api/section/*", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(belowMinCount) }),
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        stories: belowMinCount,
+        page: 0,
+        pageSize: 100,
+        total: belowMinCount.length,
+        totalPages: 1,
+        hasMore: false,
+      }),
+    }),
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");

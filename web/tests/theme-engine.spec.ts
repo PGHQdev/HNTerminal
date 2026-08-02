@@ -16,7 +16,11 @@ const stories = Array.from({ length: 120 }, (_, index) => ({
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/section/*", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(stories) }),
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ stories, page: 0, pageSize: 100, total: stories.length, totalPages: 1, hasMore: false }),
+    }),
   );
   await page.route("**/api/item/*", (route) =>
     route.fulfill({

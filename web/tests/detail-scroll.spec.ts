@@ -13,8 +13,8 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify([
-        {
+      body: JSON.stringify({
+        stories: [{
           id: 1,
           title: "Scrollable detail story",
           url: "https://example.com",
@@ -26,8 +26,13 @@ test.beforeEach(async ({ page }) => {
           velocity: 3,
           heat: 0.5,
           controversy: 0.2,
-        },
-      ]),
+        }],
+        page: 0,
+        pageSize: 100,
+        total: 1,
+        totalPages: 1,
+        hasMore: false,
+      }),
     }),
   );
   await page.route("**/api/item/*", (route) =>
