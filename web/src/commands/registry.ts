@@ -51,6 +51,24 @@ function runClear(ctx: CommandContext): DispatchResult {
   return { kind: "status", message: "clear", clearPrompt: true };
 }
 
+function runAnalytics(ctx: CommandContext, args: string[]): DispatchResult {
+  const sub = args[0]?.toLowerCase();
+  if (sub === "off") {
+    ctx.setAnalyticsOptOut(true);
+    return { kind: "status", message: "analytics: disabled", clearPrompt: true };
+  }
+  if (sub === "on") {
+    ctx.setAnalyticsOptOut(false);
+    return { kind: "status", message: "analytics: enabled", clearPrompt: true };
+  }
+  const enabled = ctx.analyticsEnabled;
+  return {
+    kind: "status",
+    message: enabled ? "analytics: enabled" : "analytics: disabled",
+    clearPrompt: true,
+  };
+}
+
 function stub(message: string): DispatchResult {
   return { kind: "status", message, clearPrompt: true };
 }
@@ -66,6 +84,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "help", run: () => ({ kind: "status", message: helpText(), clearPrompt: true }) },
   { name: "clear", run: runClear },
   { name: "layout", run: runLayout },
+  { name: "analytics", run: runAnalytics },
   { name: "filter", run: () => stub("topic: use the topics row for now") },
   { name: "topic", run: () => stub("topic: use the topics row for now") },
   { name: "rising", run: () => stub("rising: automatic when wide; toggle later") },
@@ -78,6 +97,7 @@ export function helpText(): string {
     "  section <name>     top new best ask show jobs",
     "  theme [id]         open picker or set theme",
     "  layout [id]        open picker or set layout (classic-grid, split-reader)",
+    "  analytics [on|off]  show status or toggle analytics tracking",
     "  help               this list",
     "  clear              exit search mode",
     "  filter|topic       (stub) topic filter",

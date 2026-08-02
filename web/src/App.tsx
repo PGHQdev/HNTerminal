@@ -51,6 +51,25 @@ import {
 } from "./hnWrite/deepLinks";
 import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "./pwa/installPrompt";
 import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
+import {
+  initAnalytics,
+  disposeAnalytics,
+  isAnalyticsEnabled,
+  setAnalyticsOptOut,
+  trackPageView,
+  trackSectionView,
+  trackStoryOpen,
+  trackStoryOpenExternal,
+  trackSearch,
+  trackSearchResultOpen,
+  trackThemeChange,
+  trackLayoutChange,
+  trackTopicFilter,
+  trackError,
+  trackPwaInstall,
+  trackPwaUpdate,
+  trackWriteAction,
+} from "./analytics";
 import { prefetchUrls, sectionPagePath } from "./pwa/prefetch";
 import { getPwa } from "./pwa/register";
 import { resolveBanner, bannerMessage, listOfflineMiss } from "./pwa/status";
@@ -157,8 +176,10 @@ export function App() {
   const [theme, setTheme] = createSignal<ThemeId>(preference.current);
   const [themePickerOpen, setThemePickerOpen] = createSignal(false);
   const selectTheme = (next: ThemeId) => {
+    const prev = theme();
     preference.select(next);
     setTheme(next);
+    if (prev !== next) trackThemeChange(prev, next);
   };
 
   // STUB-HOOK (ticket 04): layout mirror of the theme preference above.
@@ -166,8 +187,10 @@ export function App() {
   const [layout, setLayout] = createSignal<LayoutId>(layoutPreference.current);
   const [layoutPickerOpen, setLayoutPickerOpen] = createSignal(false);
   const selectLayout = (next: LayoutId) => {
+    const prev = layout();
     layoutPreference.select(next);
     setLayout(next);
+    if (prev !== next) trackLayoutChange(prev, next);
   };
 
   // Section is in-memory state, not a route — switching refetches, no navigation.
@@ -224,6 +247,23 @@ export function App() {
     setStale(false);
     setVisibleIndex(0);
     void loadPage(key, 0, request);
+
+    // Analytics: track section view + pageview with current context
+    const sec = SECTIONS.find((s) => s.key === key);
+    if (sec) {
+      trackSectionView({
+        sectionKey: sec.key,
+        sectionLabel: sec.label,
+        layout: layout(),
+        theme: theme(),
+      });
+      trackPageView({
+        sectionKey: sec.key,
+        sectionLabel: sec.label,
+        layout: layout(),
+        theme: theme(),
+      });
+    }
   });
 
   const [topic, setTopic] = createSignal("");
@@ -289,6 +329,16 @@ export function App() {
     if (online()) prefetchUrls(itemApiPaths(opened));
     setDetailCached(false);
     setSelected(story);
+    trackStoryOpen({
+      storyId: story.id,
+      section: section(),
+      hasUrl: !!story.url,
+      score: story.score,
+      descendants: story.descendants,
+      velocity: story.velocity,
+      heat: story.heat,
+      controversy: story.controversy,
+    });
   };
 
   createEffect(() => {
@@ -365,6 +415,7 @@ export function App() {
         setSearchHits(res.hits);
         setSearchCursor(0);
         setSearchError(null);
+        trackSearch({ queryLength: q.length, hitCount: res.hits.length });
       } catch (err) {
         if (ctrl.signal.aborted) return;
         setSearchHits([]);
@@ -428,6 +479,8 @@ export function App() {
     const result = parseAndDispatch(line, {
       section: section(),
       searchActive: searchActive(),
+      analyticsEnabled: isAnalyticsEnabled(),
+      setAnalyticsOptOut,
       setSection,
       enterSearch,
       exitSearch,
@@ -522,7 +575,10 @@ export function App() {
         case "o":
         case "Enter": {
           const hit = searchHits()[searchCursor()];
-          if (hit) openItem(hitToStory(hit));
+          if (hit) {
+            trackSearchResultOpen(hit.id, searchCursor());
+            openItem(hitToStory(hit));
+          }
           break;
         }
         case "[":
@@ -573,6 +629,8 @@ export function App() {
     e.preventDefault();
   };
   onMount(() => {
+    initAnalytics();
+
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     const onBeforeInstall = (e: Event) => {
@@ -584,6 +642,7 @@ export function App() {
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("keydown", onKey);
     onCleanup(() => {
+      disposeAnalytics();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
@@ -665,6 +724,7 @@ export function App() {
             type="button"
             class="linkish"
             onClick={() => {
+              trackPwaUpdate("reloaded");
               pwa.update();
               setUpdateReady(false);
             }}
@@ -689,6 +749,7 @@ export function App() {
       </Show>
       <Show when={!searchActive() && sectionError() && bannerKind() !== "offline-miss"}>
         <p class="msg">Failed to load: {String(sectionError())}</p>
+        {(() => { const e = sectionError(); if (e) trackError({ errorType: "section_load", errorMessage: e.message, section: section() }); return null; })()}
       </Show>
       <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
         <p class="msg">Loading…</p>
@@ -762,7 +823,13 @@ export function App() {
   );
 }
 
-function openExternal(url: string) {
+function openExternal(url: string, storyId?: number) {
+  try {
+    const domain = storyId ? new URL(url).hostname : "";
+    if (storyId) trackStoryOpenExternal(storyId, domain);
+  } catch {
+    // ignore unparseable urls
+  }
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
@@ -851,6 +918,7 @@ function Detail(props: {
             </Show>
             <Show when={detail.error}>
               <p class="msg">Failed: {String(detail.error)}</p>
+              {(() => { trackError({ errorType: "detail_load", errorMessage: String(detail.error) }); return null; })()}
             </Show>
           </Dialog.Content>
         </div>

@@ -1,6 +1,8 @@
 export type CommandContext = {
   section: string;
   searchActive: boolean;
+  analyticsEnabled: boolean;
+  setAnalyticsOptOut: (optOut: boolean) => boolean;
   setSection: (key: string) => void;
   enterSearch: (query: string) => void;
   exitSearch: () => void;

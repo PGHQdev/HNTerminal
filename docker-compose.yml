@@ -9,6 +9,9 @@ services:
       DB_PATH: /data/hnterminal.db
       REDIS_ADDR: redis:6379
       POLL_INTERVAL_SECONDS: "${POLL_INTERVAL_SECONDS:-}"
+      POSTHOG_API_KEY: "${POSTHOG_API_KEY:-}"
+      POSTHOG_HOST: "${POSTHOG_HOST:-}"
+      POSTHOG_SAMPLE_RATE: "${POSTHOG_SAMPLE_RATE:-0.1}"
     volumes:
       - "${HNTERMINAL_DATA_DIR:-./data}:/data"
       - "${HNTERMINAL_BACKUP_DIR:-./backups}:/backups"

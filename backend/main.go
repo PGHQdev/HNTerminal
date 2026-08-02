@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -29,6 +30,9 @@ func main() {
 		log.Fatalf("open db: %v", err)
 	}
 	defer db.Close()
+
+	initPostHog()
+	defer closePostHog()
 
 	storyEmbedder = NewCachingEmbedder(initStoryEmbedder())
 
@@ -145,7 +149,18 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+
+		// Allow PostHog host in connect-src when analytics is configured.
+		posthogHost := os.Getenv("POSTHOG_HOST")
+		if posthogHost == "" {
+			posthogHost = "https://app.posthog.com"
+		}
+		connectSrc := "'self'"
+		if os.Getenv("POSTHOG_API_KEY") != "" {
+			connectSrc += " " + posthogHost
+		}
+		w.Header().Set("Content-Security-Policy",
+			fmt.Sprintf("default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src %s; frame-ancestors 'none'", connectSrc))
 		next.ServeHTTP(w, req)
 	})
 }

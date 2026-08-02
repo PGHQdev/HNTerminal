@@ -104,6 +104,17 @@ func hostname(rawURL string) string {
 	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
+// upstreamName returns a short identifier for the upstream service based on the URL.
+func upstreamName(rawURL string) string {
+	if strings.Contains(rawURL, "hacker-news.firebaseio.com") {
+		return "firebase"
+	}
+	if strings.Contains(rawURL, "hn.algolia.com") {
+		return "algolia"
+	}
+	return "unknown"
+}
+
 func getJSON(ctx context.Context, rawURL string, dest any, maxBytes int64) error {
 	started := time.Now()
 	defer func() {
@@ -163,6 +174,9 @@ func getJSONAttempt(ctx context.Context, rawURL string, dest any, maxBytes int64
 		if resp.StatusCode == http.StatusNotFound {
 			kind = "not_found"
 		}
+		// Track upstream error.
+		upstream := upstreamName(rawURL)
+		trackUpstreamError(upstream, rawURL, resp.StatusCode)
 		return &upstreamError{Kind: kind, Status: resp.StatusCode, Err: fmt.Errorf("GET %s: status %d", rawURL, resp.StatusCode)}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
