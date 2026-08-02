@@ -194,6 +194,7 @@ export function App() {
   const [total, setTotal] = createSignal(0);
   const [totalPages, setTotalPages] = createSignal(0);
   const [pageInFlight, setPageInFlight] = createSignal(false);
+  const [failedPrefetchPage, setFailedPrefetchPage] = createSignal<number | null>(null);
   const [sectionError, setSectionError] = createSignal<Error | null>(null);
   const [stale, setStale] = createSignal(false);
   let sectionRequest = 0;
@@ -208,10 +209,12 @@ export function App() {
       setTotal(result.total);
       setTotalPages(result.totalPages);
       if (page === 0) setStale(result.stale);
+      if (page > 0) setFailedPrefetchPage(null);
       setSectionError(null);
     } catch (err) {
       if (request === sectionRequest && key === section()) {
-        setSectionError(err instanceof Error ? err : new Error(String(err)));
+        if (page === 0) setSectionError(err instanceof Error ? err : new Error(String(err)));
+        else setFailedPrefetchPage(page);
       }
     } finally {
       if (request === sectionRequest && key === section()) setPageInFlight(false);
@@ -226,6 +229,7 @@ export function App() {
     setTotal(0);
     setTotalPages(0);
     setPageInFlight(false);
+    setFailedPrefetchPage(null);
     setSectionError(null);
     setStale(false);
     void loadPage(key, 0, request);
@@ -241,7 +245,8 @@ export function App() {
         loadedPages: page,
         totalPages: totalPages(),
         inFlight: pageInFlight(),
-      })
+      }) &&
+      failedPrefetchPage() !== page
     ) {
       void loadPage(key, page, sectionRequest);
     }
