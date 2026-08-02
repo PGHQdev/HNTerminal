@@ -20,7 +20,10 @@ services:
       caddy-edge:
         aliases:
           - hnterminal-backend
-    mem_limit: 256m
+    # The MiniLM embedder pins the parsed ONNX graph in memory for the life of
+    # the process, which does not fit in the old 256m. Keep this in step with
+    # GOMEMLIMIT in backend/Dockerfile, which holds the peak near 390MB.
+    mem_limit: 512m
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]

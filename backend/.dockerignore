@@ -1,0 +1,4 @@
+# Model weights are fetched in the embed-assets stage, never shipped through
+# the build context: they are ~90MB and would be copied on every build.
+assets/embeddings/hf
+backend

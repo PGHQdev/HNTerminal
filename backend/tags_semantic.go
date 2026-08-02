@@ -12,9 +12,14 @@ import (
 )
 
 const (
-	semanticThreshold  = 0.40
-	semanticTagCap     = 2
-	semanticTextLimit  = 500
+	// MiniLM scores a short headline against a topic prototype far lower than
+	// it scores two paraphrases of the same sentence, so the 0.40 the design
+	// started from never fired on real titles. 0.30 was measured against a
+	// labelled headline sample: it keeps every off-topic title untagged while
+	// still catching the stories domain and keyword passes miss.
+	semanticThreshold     = 0.30
+	semanticTagCap        = 2
+	semanticTextLimit     = 500
 	defaultPrototypesPath = "assets/embeddings/tag_prototypes.json"
 )
 
@@ -23,7 +28,8 @@ type Embedder interface {
 	Embed(text string) ([]float32, error)
 }
 
-// storyEmbedder is nil until ONNX model init succeeds (task 3).
+// storyEmbedder stays nil when the MiniLM assets are missing, which turns the
+// semantic pass into a no-op instead of taking the poller down.
 var storyEmbedder Embedder
 
 var (

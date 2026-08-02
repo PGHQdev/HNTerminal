@@ -1,7 +1,16 @@
-.PHONY: test vet web-build build verify compose-config compose-build smoke
+.PHONY: test test-embed embed-model tag-prototypes vet web-build build verify compose-config compose-build smoke
 
 test:
 	cd backend && go test ./...
+
+embed-model:
+	cd backend && ./scripts/fetch-embed-model.sh
+
+test-embed: embed-model
+	cd backend && go test -tags embedmodel ./...
+
+tag-prototypes: embed-model
+	cd backend && go run ./scripts/gen_tag_prototypes
 
 vet:
 	cd backend && go vet ./...

@@ -11,3 +11,6 @@ build/
 
 # compiled binary
 /backend/backend
+
+# MiniLM weights: fetched by backend/scripts/fetch-embed-model.sh, too big for git
+/backend/assets/embeddings/hf/

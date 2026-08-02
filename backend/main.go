@@ -30,6 +30,8 @@ func main() {
 	}
 	defer db.Close()
 
+	storyEmbedder = initStoryEmbedder()
+
 	c := newCache(os.Getenv("REDIS_ADDR"))
 	defer c.close()
 	status := &pollStatus{}
