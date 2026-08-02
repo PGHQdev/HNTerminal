@@ -5,7 +5,7 @@ import { CommentCount } from "../atoms/CommentCount";
 import { Domain } from "../atoms/Domain";
 import { Rank } from "../atoms/Rank";
 import { Score } from "../atoms/Score";
-import { ROW_H } from "../columns";
+import { MOBILE_QUERY, MOBILE_ROW_H, ROW_H } from "../columns";
 import { domainCategory, fmtAge, hostname } from "../format";
 import type { SearchHit } from "../../search/types";
 import "../search.css";
@@ -26,12 +26,21 @@ export function SearchResults(props: {
   onReady?: (handle: SearchResultsHandle) => void;
 }) {
   let scrollRef: HTMLDivElement | undefined;
+  const [mobile, setMobile] = createSignal(
+    typeof window !== "undefined" ? window.matchMedia(MOBILE_QUERY).matches : false,
+  );
+  onMount(() => {
+    const mmq = window.matchMedia(MOBILE_QUERY);
+    const syncMobile = () => setMobile(mmq.matches);
+    mmq.addEventListener("change", syncMobile);
+    onCleanup(() => mmq.removeEventListener("change", syncMobile));
+  });
   const virt = createVirtualizer({
     get count() {
       return props.hits.length;
     },
     getScrollElement: () => scrollRef ?? null,
-    estimateSize: () => ROW_H,
+    estimateSize: () => (mobile() ? MOBILE_ROW_H : ROW_H),
     overscan: 12,
   });
 

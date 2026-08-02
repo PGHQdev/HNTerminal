@@ -1,6 +1,14 @@
 /* Classic Grid layout — column template, title composition, heat gutter.
    Heat max width must stay in sync with HEAT_MAX_PX in atoms/HeatMeter.ts (14). */
 
+/* Classic Grid layout — column template, title composition, heat gutter.
+   Heat max width must stay in sync with HEAT_MAX_PX in atoms/HeatMeter.ts (14).
+
+   Titles: desktop rows are two lines with the title line-clamped at 2;
+   mobile rows (MOBILE_QUERY) wrap the title fully at variable height, and
+   the secondary columns (vel, age, domain) drop out so the title takes the
+   width. */
+
 .grid-cols {
   display: grid;
   grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 4ch 15ch;
@@ -8,10 +16,11 @@
   align-items: center;
   padding: 0 8px;
   height: var(--row-h);
-  line-height: var(--row-h);
 }
 
 .grid-cols.head {
+  height: 22px;
+  line-height: 22px;
   color: var(--theme-muted);
   border-bottom: 1px solid var(--theme-rule);
   text-transform: uppercase;
@@ -107,8 +116,42 @@
   font-weight: 700;
   text-decoration: none;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+@media (max-width: 700px) {
+  /* Mobile: fixed 3-line rows (MOBILE_ROW_H), full title, fewer columns. */
+  .grid-cols {
+    grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch;
+    height: 70px;
+    align-items: start;
+    padding-block: 6px;
+  }
+
+  /* Columns are positional (see CLASSIC_GRID_COLUMNS): hide vel, age, domain. */
+  .grid-cols > :nth-child(4),
+  .grid-cols > :nth-child(6),
+  .grid-cols > :nth-child(7) {
+    display: none;
+  }
+
+  .grid-cols.head {
+    height: 22px;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .title {
+    display: block;
+    overflow: visible;
+  }
+
+  .title-cell {
+    flex-wrap: wrap;
+  }
 }
 
 .title:hover {

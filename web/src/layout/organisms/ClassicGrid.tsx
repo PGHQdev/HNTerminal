@@ -15,7 +15,7 @@ import { Domain } from "../atoms/Domain";
 import { Rank } from "../atoms/Rank";
 import { Score } from "../atoms/Score";
 import { Velocity } from "../atoms/Velocity";
-import { CLASSIC_GRID_COLUMNS, ROW_H } from "../columns";
+import { CLASSIC_GRID_COLUMNS, MOBILE_QUERY, MOBILE_ROW_H, ROW_H } from "../columns";
 import { domainCategory, fmtAge, fmtVel, hostname, weight } from "../format";
 import { TitleCell } from "../molecules/TitleCell";
 import { RISING_MIN_COUNT, selectRising } from "../rising";
@@ -39,12 +39,15 @@ export function ClassicGrid(props: {
   onReady?: (handle: ClassicGridHandle) => void;
 }) {
   let scrollRef: HTMLDivElement | undefined;
+  const [mobile, setMobile] = createSignal(
+    typeof window !== "undefined" ? window.matchMedia(MOBILE_QUERY).matches : false,
+  );
   const virt = createVirtualizer({
     get count() {
       return props.rows.length;
     },
     getScrollElement: () => scrollRef ?? null,
-    estimateSize: () => ROW_H,
+    estimateSize: () => (mobile() ? MOBILE_ROW_H : ROW_H),
     overscan: 12,
   });
 
@@ -83,6 +86,11 @@ export function ClassicGrid(props: {
     sync();
     mq.addEventListener("change", sync);
     onCleanup(() => mq.removeEventListener("change", sync));
+
+    const mmq = window.matchMedia(MOBILE_QUERY);
+    const syncMobile = () => setMobile(mmq.matches);
+    mmq.addEventListener("change", syncMobile);
+    onCleanup(() => mmq.removeEventListener("change", syncMobile));
   });
 
   const rising = createMemo(() => selectRising(props.rows));

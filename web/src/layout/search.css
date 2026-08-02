@@ -14,15 +14,38 @@
   align-items: center;
   padding: 0 8px;
   height: var(--row-h);
-  line-height: var(--row-h);
 }
 
 .search-cols.head {
+  height: 22px;
+  line-height: 22px;
   color: var(--theme-muted);
   border-bottom: 1px solid var(--theme-rule);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   padding-right: calc(8px + var(--sbw, 0px));
+}
+
+@media (max-width: 700px) {
+  /* Mobile: fixed 3-line rows (MOBILE_ROW_H), full title; drop age, domain, by. */
+  .search-cols {
+    grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch;
+    height: 70px;
+    align-items: start;
+    padding-block: 6px;
+  }
+
+  .search-cols > :nth-child(5),
+  .search-cols > :nth-child(6),
+  .search-cols > :nth-child(7) {
+    display: none;
+  }
+
+  .search-cols.head {
+    height: 22px;
+    min-height: 0;
+    padding-block: 0;
+  }
 }
 
 .search-scroll {
