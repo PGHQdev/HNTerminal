@@ -39,3 +39,29 @@ func inferTags(title, text string) []string {
 	sort.Strings(tags)
 	return tags
 }
+
+// classifyStory unions domain, semantic (when emb is non-nil), and keyword tags,
+// then falls back to other when nothing matched.
+func classifyStory(title, text, url string, emb Embedder) []string {
+	seen := make(map[string]struct{})
+	var tags []string
+	add := func(ts []string) {
+		for _, t := range ts {
+			if _, ok := seen[t]; ok {
+				continue
+			}
+			seen[t] = struct{}{}
+			tags = append(tags, t)
+		}
+	}
+	add(domainTags(hostname(url)))
+	if emb != nil {
+		add(semanticTags(title, text, emb))
+	}
+	add(inferTags(title, text))
+	if len(tags) == 0 {
+		return []string{"other"}
+	}
+	sort.Strings(tags)
+	return tags
+}

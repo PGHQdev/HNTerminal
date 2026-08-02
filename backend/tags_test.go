@@ -28,7 +28,7 @@ func TestStoryTagsAreReplacedOnEachPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tags) != 0 {
-		t.Errorf("tags after replacement = %v, want none", tags)
+	if !reflect.DeepEqual(tags, []string{"other"}) {
+		t.Errorf("tags after replacement = %v, want [other]", tags)
 	}
 }

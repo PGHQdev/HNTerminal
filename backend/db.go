@@ -156,7 +156,7 @@ func replaceStoryTags(db execer, s Story) error {
 	if _, err := db.Exec(`DELETE FROM story_tags WHERE story_id = ?`, s.ID); err != nil {
 		return err
 	}
-	for _, tag := range inferTags(s.Title, s.Text) {
+	for _, tag := range classifyStory(s.Title, s.Text, s.URL, storyEmbedder) {
 		if _, err := db.Exec(`INSERT INTO story_tags (story_id, tag) VALUES (?, ?)`, s.ID, tag); err != nil {
 			return err
 		}
