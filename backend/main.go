@@ -53,7 +53,11 @@ func main() {
 	r.Get("/readyz", readyHandler(status))
 	r.Get("/internal/metrics", metricsHandler(status))
 
-	sectionLimit := newRateLimiter(30, 6)
+	// Opening a section costs sectionRequestsPerOpen requests (topics + up to
+	// maxPages pages), so the old burst of 6 rejected page 0 as soon as the
+	// reader pressed [ or ]. Burst 30 covers five back-to-back section opens;
+	// 120/min refills at 2/s, which outpaces any human tab-hopping.
+	sectionLimit := newRateLimiter(sectionRatePerMinute, sectionRateBurst)
 	itemLimit := newRateLimiter(30, 6)
 	faviconLimit := newRateLimiter(120, 20)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))

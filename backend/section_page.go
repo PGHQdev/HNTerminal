@@ -8,6 +8,13 @@ const (
 	pageSize = 100
 	maxPages = 5
 	maxDepth = pageSize * maxPages
+
+	// sectionRequestsPerOpen is what one section view can cost the shared
+	// section/topics limiter: the topic counts plus every page the client
+	// prefetches. It sizes the rate limit in main.go.
+	sectionRequestsPerOpen = 1 + maxPages
+	sectionRateBurst       = 30
+	sectionRatePerMinute   = 120
 )
 
 type SectionPage struct {

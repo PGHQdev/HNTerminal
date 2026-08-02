@@ -102,14 +102,19 @@ func (p *poller) tick(ctx context.Context) {
 	if p.status != nil {
 		p.status.markAttempt()
 	}
-	now := time.Now().Unix()
+	started := time.Now()
+	now := started.Unix()
+	// Depth 500 makes a tick roughly five times the work it was at 100, so every
+	// exit path reports how long it took and how much it moved — that cost has
+	// to be visible before the interval is ever tightened.
+	elapsedMillis := func() int64 { return time.Since(started).Milliseconds() }
 	bySection, err := pollAllSections(ctx, p.depth)
 	if err != nil {
 		metrics.pollFailure.Add(1)
 		if p.status != nil {
 			p.status.markFailure(err)
 		}
-		log.Printf("poll: %v", err)
+		log.Printf("event=poll_tick outcome=fetch_failed depth=%d duration_ms=%d err=%v", p.depth, elapsedMillis(), err)
 		return
 	}
 	unique := make(map[int]Story)
@@ -127,7 +132,7 @@ func (p *poller) tick(ctx context.Context) {
 		if p.status != nil {
 			p.status.markFailure(err)
 		}
-		log.Printf("poll record: %v", err)
+		log.Printf("event=poll_tick outcome=record_failed depth=%d stories=%d duration_ms=%d err=%v", p.depth, len(all), elapsedMillis(), err)
 		return
 	}
 	for _, sec := range sections {
@@ -147,5 +152,5 @@ func (p *poller) tick(ctx context.Context) {
 	}
 	metrics.pollSuccess.Add(1)
 	metrics.snapshots.Add(int64(len(all)))
-	log.Printf("poll: recorded %d stories across %d sections, pruned %d snapshots", len(all), len(bySection), pruned)
+	log.Printf("event=poll_tick outcome=ok depth=%d stories=%d sections=%d pruned=%d duration_ms=%d", p.depth, len(all), len(bySection), pruned, elapsedMillis())
 }
