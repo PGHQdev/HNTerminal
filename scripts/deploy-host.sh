@@ -45,7 +45,10 @@ done
 
 # Readiness requires a successful all-section poll. Check through the edge so
 # this also verifies its network route before publishing the matching SPA.
-for _ in $(seq 1 90); do
+# The window must exceed a cold full-depth poll: measured 107s on the
+# 2026-08-02 deploy (plus embed-model load and container start), so 90s was
+# insufficient; 300s covers it with margin.
+for _ in $(seq 1 300); do
   if curl --fail --silent --show-error "$HNTERMINAL_PUBLIC_URL/readyz" >/dev/null; then
     break
   fi
