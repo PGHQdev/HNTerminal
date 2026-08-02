@@ -164,9 +164,20 @@ body {
   border-bottom-color: var(--theme-link);
 }
 
-.theme-trigger {
+.switcher-group {
   flex: none;
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.switcher-group .theme-trigger {
+  margin-left: 0;
+}
+
+.theme-trigger {
+  flex: none;
   padding: 2px 8px;
   font: inherit;
   color: var(--theme-fg);
@@ -188,9 +199,13 @@ body {
     grid-row: 1;
   }
 
-  .theme-trigger {
+  .switcher-group {
     grid-column: 2;
     grid-row: 1;
+    margin-left: 0;
+  }
+
+  .switcher-group .theme-trigger {
     margin-left: 0;
   }
 

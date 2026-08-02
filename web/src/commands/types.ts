@@ -6,6 +6,8 @@ export type CommandContext = {
   exitSearch: () => void;
   openThemePicker: () => void;
   setThemeById: (id: string) => boolean;
+  openLayoutPicker: () => void;
+  setLayoutById: (id: string) => boolean;
 };
 
 export type DispatchResult =

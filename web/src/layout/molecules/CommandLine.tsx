@@ -38,7 +38,7 @@ export function CommandLine(props: {
           type="text"
           value={props.value}
           aria-label="Search or command"
-          placeholder="search or command · help"
+          placeholder=": command or search · ? for help · t themes · L layouts"
           autocomplete="off"
           autocorrect="off"
           spellcheck={false}

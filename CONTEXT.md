@@ -63,5 +63,28 @@ Every feature is tagged by how it can be built:
 - **Zoning** — using the dead horizontal margin for a second column (rising, active threads).
 - **Compression mode** — one line per story, all metadata inline.
 - **Terminal mode** — ultra-dense, 100+ headlines per screen. Carried by virtualization.
+
+### Switchable layouts
+
+- **Layout** — one registered way to render the story list and its companion surfaces;
+  the unit the layout switcher switches. An entry has an id, a display name, a view
+  component, and a keymap. **Classic Grid** and **Split Reader** form the initial roster.
+- **Layout registry** — the module listing the roster (theme-registry precedent:
+  `themes.ts`). Layouts are views over shared App state — section, cursor, rows — never
+  owners of it.
+- **Layout preference** — the persisted global layout selection. Storage key
+  `hnterminal:layout`, default Classic Grid, mirrored to a `data-layout` attribute for
+  CSS. Unknown stored ids fall back to the default.
+- **Global keys** — keys App handles identically in every layout (`/`, `s`, `:`, `?`,
+  `t`, `L`, `[`/`]`). **Layout-owned keys** — keys the active layout's keymap interprets
+  (`j`/`k`, `a`/`o`/`Enter`, and layout-specific additions like `h`/`l`).
+- **Split Reader** — the two-pane layout: story list left, **discussion pane** right.
+  The pane **live-follows** the cursor: a 350ms debounce, aborted on cursor move, then
+  one `/api/item/:id` call. **Pane focus** (`h`/`l`) decides whether `j`/`k` move the
+  list cursor or scroll the thread. The detail modal remains the only write/focus mode
+  in both layouts.
+- **Thread cache** — the module-level session LRU (capacity 60, 10-min TTL) behind the
+  discussion pane, surviving layout switches. Shares its 10-minute clock with the
+  Redis `itemTTL` and the service worker's item-route max age.
 - **Medal coloring** — weighting or tinting a row by score so a 1000-point story does not read
   identically to a 2-point one.

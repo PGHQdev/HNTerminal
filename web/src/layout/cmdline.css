@@ -38,11 +38,19 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding: 3px 8px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+}
+
+.cmdline-field:focus-within {
+  border-color: var(--theme-focus);
 }
 
 .cmdline-prefix {
   flex: none;
-  color: var(--theme-muted);
+  color: var(--theme-focus);
 }
 
 .cmdline-input {

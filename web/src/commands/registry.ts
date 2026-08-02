@@ -32,6 +32,18 @@ function runTheme(ctx: CommandContext, args: string[]): DispatchResult {
   return { kind: "status", message: id, clearPrompt: true };
 }
 
+function runLayout(ctx: CommandContext, args: string[]): DispatchResult {
+  if (args.length === 0) {
+    ctx.openLayoutPicker();
+    return { kind: "status", message: "layout", clearPrompt: true };
+  }
+  const id = args[0];
+  if (!ctx.setLayoutById(id)) {
+    return { kind: "status", message: `layout: unknown ${id}`, clearPrompt: false };
+  }
+  return { kind: "status", message: id, clearPrompt: true };
+}
+
 function runClear(ctx: CommandContext): DispatchResult {
   if (ctx.searchActive) {
     ctx.exitSearch();
@@ -53,7 +65,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "theme", run: runTheme },
   { name: "help", run: () => ({ kind: "status", message: helpText(), clearPrompt: true }) },
   { name: "clear", run: runClear },
-  { name: "layout", run: () => stub("layout: picker not shipped yet") },
+  { name: "layout", run: runLayout },
   { name: "filter", run: () => stub("topic: use the topics row for now") },
   { name: "topic", run: () => stub("topic: use the topics row for now") },
   { name: "rising", run: () => stub("rising: automatic when wide; toggle later") },
@@ -65,12 +77,12 @@ export function helpText(): string {
     "  search <query>     enter search mode",
     "  section <name>     top new best ask show jobs",
     "  theme [id]         open picker or set theme",
+    "  layout [id]        open picker or set layout (classic-grid, split-reader)",
     "  help               this list",
     "  clear              exit search mode",
-    "  layout             (stub) layout picker",
     "  filter|topic       (stub) topic filter",
     "  rising             (stub) rising toggle",
-    "keys: / s : focus · ? help · t theme",
+    "keys: / s : focus · ? help · t theme · L layout",
   ].join("\n");
 }
 

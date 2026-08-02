@@ -27,6 +27,10 @@ import {
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
+import { createLayoutPreference } from "./layout/layoutPreference";
+import { isLayoutId, type LayoutId } from "./layout/layouts";
+import { LayoutPicker } from "./layout/LayoutPicker";
+import { SplitReaderStub } from "./layout/organisms/SplitReaderStub";
 import { parseAndDispatch, helpText } from "./commands/dispatch";
 import { WriteBar } from "./layout/molecules/WriteBar";
 import { EditForm } from "./layout/molecules/EditForm";
@@ -211,6 +215,15 @@ export function App() {
   const selectTheme = (next: ThemeId) => {
     preference.select(next);
     setTheme(next);
+  };
+
+  // STUB-HOOK (ticket 04): layout mirror of the theme preference above.
+  const layoutPreference = createLayoutPreference({ root: document.documentElement, storage });
+  const [layout, setLayout] = createSignal<LayoutId>(layoutPreference.current);
+  const [layoutPickerOpen, setLayoutPickerOpen] = createSignal(false);
+  const selectLayout = (next: LayoutId) => {
+    layoutPreference.select(next);
+    setLayout(next);
   };
 
   // Section is in-memory state, not a route — switching refetches, no navigation.
@@ -466,6 +479,12 @@ export function App() {
         selectTheme(id);
         return true;
       },
+      openLayoutPicker: () => setLayoutPickerOpen(true),
+      setLayoutById: (id) => {
+        if (!isLayoutId(id)) return false;
+        selectLayout(id);
+        return true;
+      },
     });
     if (result.kind === "noop") return;
     if (result.kind === "status") {
@@ -494,7 +513,7 @@ export function App() {
   // Grid-level shortcuts. Inert while the discussion is open — Kobalte's Dialog
   // owns the keyboard then (focus trap + Escape); `c` is Detail's own listener.
   const onKey = (e: KeyboardEvent) => {
-    if (selected() || themePickerOpen()) return;
+    if (selected() || themePickerOpen() || layoutPickerOpen()) return;
     const target = e.target as HTMLElement | null;
     const inCmdline = target?.classList.contains("cmdline-input") ?? false;
     if (target?.matches("input, textarea, select, [contenteditable=\"true\"]") && !inCmdline) return;
@@ -551,6 +570,9 @@ export function App() {
         case "t":
           setThemePickerOpen(true);
           break;
+        case "L":
+          setLayoutPickerOpen(true);
+          break;
         default:
           return;
       }
@@ -580,6 +602,9 @@ export function App() {
         break;
       case "t":
         setThemePickerOpen(true);
+        break;
+      case "L":
+        setLayoutPickerOpen(true);
         break;
       default:
         return;
@@ -627,12 +652,20 @@ export function App() {
             )}
           </For>
         </nav>
-        <ThemePicker
-          open={themePickerOpen()}
-          current={theme()}
-          onOpenChange={setThemePickerOpen}
-          onSelect={selectTheme}
-        />
+        <div class="switcher-group">
+          <LayoutPicker
+            open={layoutPickerOpen()}
+            current={layout()}
+            onOpenChange={setLayoutPickerOpen}
+            onSelect={selectLayout}
+          />
+          <ThemePicker
+            open={themePickerOpen()}
+            current={theme()}
+            onOpenChange={setThemePickerOpen}
+            onSelect={selectTheme}
+          />
+        </div>
       </header>
       <nav class="topics" aria-label="Filter by topic">
         <button class="topic" classList={{ active: topic() === "" }} onClick={() => setTopic("")}>
@@ -701,17 +734,24 @@ export function App() {
       <Show
         when={searchActive()}
         fallback={
-          <ClassicGrid
-            rows={rows()}
-            cursor={cursor()}
-            onCursor={setCursor}
-            onOpen={openItem}
-            isNew={isNew}
-            onVisibleIndex={setVisibleIndex}
-            onReady={(handle) => {
-              gridHandle = handle;
-            }}
-          />
+          <Show
+            when={layout() === "split-reader"}
+            fallback={
+              <ClassicGrid
+                rows={rows()}
+                cursor={cursor()}
+                onCursor={setCursor}
+                onOpen={openItem}
+                isNew={isNew}
+                onVisibleIndex={setVisibleIndex}
+                onReady={(handle) => {
+                  gridHandle = handle;
+                }}
+              />
+            }
+          >
+            <SplitReaderStub rows={rows()} cursor={cursor()} />
+          </Show>
         }
       >
         <SearchResults
