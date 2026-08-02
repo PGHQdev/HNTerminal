@@ -8,10 +8,37 @@
 * {
   margin: 0;
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--theme-muted) var(--theme-bg);
 }
 
 html,
 body {
+  background: var(--theme-bg);
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--theme-bg);
+  border-left: 1px solid var(--theme-rule);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--theme-muted);
+  border-radius: 0;
+  border: 1px solid var(--theme-rule);
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background: var(--theme-fg);
+}
+
+*::-webkit-scrollbar-corner {
   background: var(--theme-bg);
 }
 
