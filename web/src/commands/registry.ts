@@ -1,0 +1,87 @@
+import type { CommandContext, CommandDef, DispatchResult } from "./types";
+
+export const SECTION_KEYS = ["top", "new", "best", "ask", "show", "jobs"] as const;
+
+function runSearch(ctx: CommandContext, args: string[]): DispatchResult {
+  ctx.enterSearch(args.join(" "));
+  return { kind: "status", message: "search", clearPrompt: true };
+}
+
+function runSection(ctx: CommandContext, args: string[]): DispatchResult {
+  const raw = args[0];
+  if (!raw) {
+    return { kind: "status", message: "section: unknown", clearPrompt: false };
+  }
+  const key = raw.toLowerCase();
+  if (!SECTION_KEYS.includes(key as (typeof SECTION_KEYS)[number])) {
+    return { kind: "status", message: `section: unknown ${raw}`, clearPrompt: false };
+  }
+  ctx.setSection(key);
+  return { kind: "status", message: key, clearPrompt: true };
+}
+
+function runTheme(ctx: CommandContext, args: string[]): DispatchResult {
+  if (args.length === 0) {
+    ctx.openThemePicker();
+    return { kind: "status", message: "theme", clearPrompt: true };
+  }
+  const id = args[0];
+  if (!ctx.setThemeById(id)) {
+    return { kind: "status", message: `theme: unknown ${id}`, clearPrompt: false };
+  }
+  return { kind: "status", message: id, clearPrompt: true };
+}
+
+function runClear(ctx: CommandContext): DispatchResult {
+  if (ctx.searchActive) {
+    ctx.exitSearch();
+  }
+  return { kind: "status", message: "clear", clearPrompt: true };
+}
+
+function stub(message: string): DispatchResult {
+  return { kind: "status", message, clearPrompt: true };
+}
+
+export const COMMANDS: CommandDef[] = [
+  { name: "search", run: runSearch },
+  { name: "section", run: runSection },
+  ...SECTION_KEYS.map((key) => ({
+    name: key,
+    run: (ctx: CommandContext) => runSection(ctx, [key]),
+  })),
+  { name: "theme", run: runTheme },
+  { name: "help", run: () => ({ kind: "status", message: helpText(), clearPrompt: true }) },
+  { name: "clear", run: runClear },
+  { name: "layout", run: () => stub("layout: picker not shipped yet") },
+  { name: "filter", run: () => stub("topic: use the topics row for now") },
+  { name: "topic", run: () => stub("topic: use the topics row for now") },
+  { name: "rising", run: () => stub("rising: automatic when wide; toggle later") },
+];
+
+export function helpText(): string {
+  return [
+    "commands (/ focuses prompt)",
+    "  search <query>     enter search mode",
+    "  section <name>     top new best ask show jobs",
+    "  theme [id]         open picker or set theme",
+    "  help               this list",
+    "  clear              exit search mode",
+    "  layout             (stub) layout picker",
+    "  filter|topic       (stub) topic filter",
+    "  rising             (stub) rising toggle",
+    "keys: / s : focus · ? help · t theme",
+  ].join("\n");
+}
+
+const lookup = new Map<string, CommandDef>();
+for (const cmd of COMMANDS) {
+  lookup.set(cmd.name.toLowerCase(), cmd);
+  for (const alias of cmd.aliases ?? []) {
+    lookup.set(alias.toLowerCase(), cmd);
+  }
+}
+
+export function findCommand(token: string): CommandDef | undefined {
+  return lookup.get(token.toLowerCase());
+}

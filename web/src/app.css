@@ -49,6 +49,7 @@ body {
 .app {
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
   height: 100vh;
   background-color: var(--theme-bg);
   background-image: var(--theme-artwork);
@@ -134,13 +135,6 @@ body {
   overflow-x: auto;
   white-space: nowrap;
   border-bottom: 1px solid var(--theme-rule);
-}
-
-.loaded-count {
-  flex: none;
-  margin-left: auto;
-  padding: 2px 8px;
-  color: var(--theme-muted);
 }
 
 .topic {

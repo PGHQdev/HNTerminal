@@ -1,0 +1,66 @@
+.cmdline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px;
+  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, monospace;
+  color: var(--theme-fg);
+  background: var(--theme-bg);
+  border-top: 1px solid var(--theme-rule);
+}
+
+.cmdline-status {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--theme-muted);
+}
+
+.cmdline--multiline {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.cmdline--multiline .cmdline-status {
+  flex: 1 1 100%;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: pre-wrap;
+}
+
+.cmdline-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cmdline-prefix {
+  flex: none;
+  color: var(--theme-muted);
+}
+
+.cmdline-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  font: inherit;
+  color: var(--theme-fg);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.cmdline-input::placeholder {
+  color: var(--theme-muted);
+}
+
+.cmdline-input:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: 1px;
+}
