@@ -1,9 +1,29 @@
 import browser from "webextension-polyfill";
 import { isAllowedSender } from "./allowlist";
+import { hnGet } from "./hn/fetch";
+import { withWriteLock } from "./hn/mutex";
 import { getSessionStatus } from "./hn/session";
+import { vote } from "./hn/vote";
 import type { HnWriteRequest, HnWriteResponse } from "./protocol";
 
 export const EXTENSION_VERSION = browser.runtime.getManifest().version;
+
+function parseItemId(req: HnWriteRequest): number | null {
+  const itemId = req.payload?.itemId;
+  return typeof itemId === "number" && Number.isFinite(itemId) ? itemId : null;
+}
+
+async function handleVote(
+  req: HnWriteRequest,
+  how: "up" | "un",
+): Promise<HnWriteResponse> {
+  const base = { v: 1 as const, requestId: req.requestId };
+  const itemId = parseItemId(req);
+  if (itemId === null) {
+    return { ...base, ok: false, code: "unsupported" };
+  }
+  return vote(itemId, how, { get: hnGet, requestId: req.requestId });
+}
 
 export async function handleRequest(
   req: HnWriteRequest,
@@ -28,6 +48,10 @@ export async function handleRequest(
       };
     case "sessionStatus":
       return getSessionStatus(req);
+    case "upvote":
+      return withWriteLock(() => handleVote(req, "up"));
+    case "unvote":
+      return withWriteLock(() => handleVote(req, "un"));
     default:
       return { ...base, ok: false, code: "unsupported" };
   }
