@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createHnWriteClient, probeWriteSession, writeSessionLabel, type WriteSessionState } from "../../hnWrite/client";
 import { runWriteAction } from "../../hnWrite/actions";
 import { detectTransport } from "../../hnWrite/browserTransport";
@@ -22,15 +22,25 @@ export function WriteBar(props: {
   const [replyOpen, setReplyOpen] = createSignal(false);
   const [sessionLabel, setSessionLabel] = createSignal<string | null>(null);
 
-  onMount(() => {
+  const refreshSession = () => {
     void probeWriteSession(client).then((state) => {
       setSessionLabel(writeSessionLabel(state));
       props.onSession?.(state);
     });
+  };
+
+  onMount(() => {
+    refreshSession();
+    const onFocus = () => {
+      if (!client.available) return;
+      refreshSession();
+    };
+    window.addEventListener("focus", onFocus);
+    onCleanup(() => window.removeEventListener("focus", onFocus));
   });
 
   const act = async (
-    op: "upvote",
+    op: "upvote" | "unvote",
     payload: Record<string, unknown>,
     deepLinkUrl: string,
   ) => {
@@ -69,6 +79,14 @@ export function WriteBar(props: {
           onClick={() => act("upvote", { itemId: props.itemId }, hnItemUrl(props.itemId))}
         >
           upvote
+        </button>
+        <button
+          type="button"
+          class="write-act"
+          disabled={pending()}
+          onClick={() => act("unvote", { itemId: props.itemId }, hnItemUrl(props.itemId))}
+        >
+          unvote
         </button>
         <button
           type="button"

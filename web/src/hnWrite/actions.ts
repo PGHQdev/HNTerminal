@@ -50,7 +50,10 @@ export async function runWriteAction(opts: {
     };
   }
 
-  const response = await invokeClient(client, op, payload);
+  let response = await invokeClient(client, op, payload);
+  if (!response.ok && response.code === "network") {
+    response = await invokeClient(client, op, payload);
+  }
 
   if (response.ok) {
     return {
@@ -68,7 +71,7 @@ export async function runWriteAction(opts: {
     return { kind: "login", url, message: statusMessage(code) };
   }
 
-  if (code === "csrf_missing" || code === "unsupported") {
+  if (code === "csrf_missing" || code === "unsupported" || code === "network") {
     openExternal(deepLinkUrl);
     return {
       kind: "deep_link",

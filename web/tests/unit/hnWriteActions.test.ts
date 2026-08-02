@@ -104,6 +104,107 @@ describe("runWriteAction", () => {
     expect(opened).toEqual([DEEP_LINK]);
   });
 
+  test("network → retry once then deep_link", async () => {
+    let calls = 0;
+    const opened: string[] = [];
+    const client = createHnWriteClient(async () => {
+      calls++;
+      return {
+        v: 1,
+        requestId: `r${calls}`,
+        ok: false,
+        code: "network",
+      };
+    });
+
+    const result = await runWriteAction({
+      client,
+      op: "upvote",
+      payload: { itemId: 1 },
+      deepLinkUrl: DEEP_LINK,
+      openExternal: (url) => opened.push(url),
+    });
+
+    expect(calls).toBe(2);
+    expect(result).toEqual({
+      kind: "deep_link",
+      url: DEEP_LINK,
+      message: "Network error talking to HN",
+    });
+    expect(opened).toEqual([DEEP_LINK]);
+  });
+
+  test("network → retry succeeds → ok", async () => {
+    let calls = 0;
+    const client = createHnWriteClient(async () => {
+      calls++;
+      if (calls === 1) {
+        return { v: 1, requestId: "r1", ok: false, code: "network" };
+      }
+      return { v: 1, requestId: "r2", ok: true, data: { itemId: 1 } };
+    });
+
+    const result = await runWriteAction({
+      client,
+      op: "upvote",
+      payload: { itemId: 1 },
+      deepLinkUrl: DEEP_LINK,
+      openExternal: () => {},
+    });
+
+    expect(calls).toBe(2);
+    expect(result).toEqual({
+      kind: "ok",
+      message: "Done — HN may take ~30s to show the change",
+      data: { itemId: 1 },
+    });
+  });
+
+  test("network retry → other error", async () => {
+    let calls = 0;
+    const client = createHnWriteClient(async () => {
+      calls++;
+      if (calls === 1) {
+        return { v: 1, requestId: "r1", ok: false, code: "network" };
+      }
+      return { v: 1, requestId: "r2", ok: false, code: "forbidden" };
+    });
+
+    const result = await runWriteAction({
+      client,
+      op: "upvote",
+      payload: { itemId: 1 },
+      deepLinkUrl: DEEP_LINK,
+      openExternal: () => {},
+    });
+
+    expect(calls).toBe(2);
+    expect(result).toEqual({
+      kind: "error",
+      message: "HN rejected that action (not allowed or too late)",
+      code: "forbidden",
+    });
+  });
+
+  test("unvote op", async () => {
+    let op: string | undefined;
+    const client = createHnWriteClient(async (req) => {
+      op = req.op;
+      return { v: 1, requestId: req.requestId, ok: true, data: { itemId: 1 } };
+    });
+
+    const result = await runWriteAction({
+      client,
+      op: "unvote",
+      payload: { itemId: 1 },
+      deepLinkUrl: DEEP_LINK,
+      openExternal: () => {},
+    });
+
+    expect(op).toBe("unvote");
+    expect(result.kind).toBe("ok");
+  });
+
   test("ok → lag copy message", async () => {
     const client = createHnWriteClient(async () => ({
       v: 1,
