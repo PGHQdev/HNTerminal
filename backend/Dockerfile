@@ -3,9 +3,10 @@
 FROM alpine:3.21 AS embed-assets
 RUN apk add --no-cache curl
 WORKDIR /src
-COPY scripts/fetch-embed-model.sh ./
+COPY scripts/fetch-embed-model.sh scripts/
+COPY assets/embeddings/model_checksums.txt assets/embeddings/
 COPY assets/embeddings/tag_prototypes.json /assets/embeddings/tag_prototypes.json
-RUN HNTERMINAL_EMBED_MODEL=/assets/embeddings/hf sh fetch-embed-model.sh
+RUN HNTERMINAL_EMBED_MODEL=/assets/embeddings/hf sh scripts/fetch-embed-model.sh
 
 FROM golang:1.25.6-alpine AS build
 WORKDIR /app

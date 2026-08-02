@@ -13,14 +13,28 @@ uses cgo, so the `CGO_ENABLED=0` distroless build is unchanged.
 | Path | Committed | Contents |
 | --- | --- | --- |
 | `tag_prototypes.json` | yes | 9 topical tags → 384-d unit-norm vectors |
+| `model_checksums.txt` | yes | Expected SHA256 of the two model files |
 | `hf/hub/models--sentence-transformers--all-MiniLM-L6-v2/model.onnx` | no (~86MB) | ONNX weights |
 | `hf/hub/models--sentence-transformers--all-MiniLM-L6-v2/tokenizer.json` | no | WordPiece tokenizer |
 
 The weights are gitignored. `backend/scripts/fetch-embed-model.sh` downloads and
 SHA256-verifies them; the Docker build runs that same script in a dedicated
 stage and copies the result into the image, so **the runtime container never
-contacts HuggingFace**. A missing or unreadable asset logs once and leaves
-`storyEmbedder` nil — domain, keyword, and `other` tagging keep working.
+contacts HuggingFace**.
+
+Keeping that promise takes an explicit check at startup. `sentex.LoadModel`
+treats a digest mismatch as a reason to re-download, so a truncated or
+wrong-version file on disk would otherwise turn into a HuggingFace fetch inside
+the container. `initStoryEmbedder` therefore hashes both files against
+`model_checksums.txt` *before* handing off to the library, and on any mismatch
+logs once and leaves `storyEmbedder` nil — domain, keyword, and `other` tagging
+keep working. The same applies to a missing or unreadable asset. Verification
+costs a few tens of milliseconds once per process.
+
+`model_checksums.txt` is the single source of truth for those digests: the
+backend compiles it in with `go:embed` and the fetch script reads the same file,
+so the fetcher and the runtime check cannot drift apart. It is in
+`sha256sum -c` format, one `<digest>  <filename>` per line.
 
 ## Configuration
 

@@ -3,6 +3,7 @@ module github.com/pghqdev/hnterminal/backend
 go 1.25.6
 
 require (
+	github.com/edgetools/go-sentex v0.1.0
 	github.com/go-chi/chi/v5 v5.3.1
 	github.com/redis/go-redis/v9 v9.21.0
 	golang.org/x/net v0.40.0
@@ -13,7 +14,6 @@ require (
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/edgetools/go-sentex v0.1.0 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/go-logr/logr v1.4.3 // indirect
 	github.com/gomlx/exceptions v0.0.3 // indirect
