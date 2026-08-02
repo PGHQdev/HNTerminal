@@ -4,7 +4,7 @@ MV3 companion extension for in-app Hacker News writes from the HNTerminal SPA. R
 
 ## Protocol (v1)
 
-The SPA sends typed messages (`ping`, `sessionStatus`, write ops). This task implements `ping` and `sessionStatus`; other ops return `unsupported` until later tasks land.
+The SPA sends typed messages (`ping`, `sessionStatus`, `upvote`, `unvote`, `reply`, `submit`, `editComment`, `deleteComment`). The extension handles all v1 ops; responses never include cookies, CSRF tokens, or other secrets.
 
 ## Allowlist
 
@@ -27,11 +27,16 @@ HN only: `https://news.ycombinator.com/*` plus `cookies` permission.
 cd extension
 bun install
 bun test
+bun run build          # → dist/chrome/ and dist/firefox/
 bun run build:chrome   # → dist/chrome/
 bun run build:firefox  # → dist/firefox/
 ```
 
+Build output is gitignored (`extension/dist/`).
+
 ## Sideload (dogfood)
+
+Use unsigned builds from `dist/` for manual testing before store submission. See [DOGSFOOD.md](./DOGSFOOD.md) for the full checklist.
 
 ### Chromium (Chrome, Edge, Brave)
 
@@ -48,7 +53,33 @@ bun run build:firefox  # → dist/firefox/
 
 Temporary Firefox add-ons are removed on browser restart; reload after each dev session.
 
+## Store listing (Chrome Web Store + Firefox AMO)
+
+Production goal: publish to both stores after dogfood passes on Chromium and Firefox.
+
+**Listing copy must include:**
+
+- Companion for [HNTerminal](https://terminal.hnmax.app) — enables in-app Hacker News writes from the SPA.
+- Uses your existing Hacker News site session in this browser; you log in on `news.ycombinator.com`, not in HNTerminal.
+- Does **not** send passwords, cookies, or session tokens to HNTerminal servers or the Go backend.
+
+**Permissions justification (review):**
+
+- `cookies` + `https://news.ycombinator.com/*` — read the HN session cookie and perform form POSTs the user initiates from HNTerminal.
+- `externally_connectable` — accept typed write requests only from allowlisted HNTerminal origins (never `*`).
+
+**Pre-submission:**
+
+1. Replace the production placeholder origin in `src/allowlist.ts` and both manifests.
+2. Bump `version` in `manifest.chrome.json` and `manifest.firefox.json`.
+3. Run [DOGSFOOD.md](./DOGSFOOD.md) on both browsers.
+4. Zip `dist/chrome/` (CWS) and `dist/firefox/` (AMO source upload).
+
 ## Security
 
-- Cookies and CSRF tokens stay in the extension; never sent to the SPA or Go backend.
-- Disallowed origins receive `forbidden` with no session/cookie data.
+- **No credential relay.** Cookies, CSRF tokens (`hmac`, `fnid`, `auth=`), and session state stay in the extension. They are never sent to the SPA, the Go backend, or any third party.
+- **Origin allowlist.** Disallowed origins receive `forbidden` with no session or cookie data.
+- **No password UI.** The extension does not collect or store HN credentials; users authenticate on `news.ycombinator.com`.
+- **No content scripts on HN.** The extension is a background write adapter only; HNTerminal owns all write UI.
+- **Serialized writes.** One in-flight mutating request at a time to avoid double-posts.
+- **No secret logging.** Cookies and tokens are never logged.
