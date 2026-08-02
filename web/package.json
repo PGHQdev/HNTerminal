@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "test:unit": "bun test tests/unit",
     "preview": "vite preview",
+    "preview:pwa": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
