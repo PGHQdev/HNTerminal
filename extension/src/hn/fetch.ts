@@ -27,12 +27,16 @@ function hnUrl(path: string): string {
   return `${HN_ORIGIN}/${path.replace(/^\//, "")}`;
 }
 
-export async function hnGet(path: string): Promise<string> {
+async function hnFetch(
+  path: string,
+  init: RequestInit,
+): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
     const res = await fetchImpl(hnUrl(path), {
+      ...init,
       credentials: "include",
       signal: controller.signal,
     });
@@ -51,4 +55,19 @@ export async function hnGet(path: string): Promise<string> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function hnGet(path: string): Promise<string> {
+  return hnFetch(path, { method: "GET" });
+}
+
+export async function hnPost(
+  path: string,
+  body: Record<string, string>,
+): Promise<string> {
+  return hnFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body).toString(),
+  });
 }

@@ -29,13 +29,13 @@ import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import { parseAndDispatch, helpText } from "./commands/dispatch";
 import { WriteBar } from "./layout/molecules/WriteBar";
+import { ReplyForm } from "./layout/molecules/ReplyForm";
 import { createHnWriteClient } from "./hnWrite/client";
 import { runWriteAction } from "./hnWrite/actions";
 import { detectTransport } from "./hnWrite/browserTransport";
 import {
   hnDeleteConfirmUrl,
   hnEditUrl,
-  hnReplyUrl,
 } from "./hnWrite/deepLinks";
 import "./theme/themes.css";
 import "./layout/write-bar.css";
@@ -815,6 +815,7 @@ function CommentNode(props: {
 }) {
   const [collapsed, setCollapsed] = createSignal(false);
   const [pending, setPending] = createSignal(false);
+  const [replyOpen, setReplyOpen] = createSignal(false);
   const kids = () => props.c.children ?? [];
   const hidden = () => shape([props.c]).count - 1;
   const showOwnActions = () => props.username !== null && props.username === props.c.by;
@@ -856,11 +857,9 @@ function CommentNode(props: {
           type="button"
           class="write-act"
           disabled={pending()}
-          onClick={() =>
-            act("reply", { parentId: props.c.id, text: "" }, hnReplyUrl(props.c.id))
-          }
+          onClick={() => setReplyOpen((open) => !open)}
         >
-          reply
+          {replyOpen() ? "hide reply" : "reply"}
         </button>
         <Show when={showOwnActions()}>
           <button
@@ -895,6 +894,14 @@ function CommentNode(props: {
             renderSafeComment(el, props.c.text);
           }}
         />
+        <Show when={replyOpen()}>
+          <ReplyForm
+            parentId={props.c.id}
+            client={props.writeClient}
+            onStatus={props.onStatus}
+            onClose={() => setReplyOpen(false)}
+          />
+        </Show>
         <Show when={kids().length > 0}>
           <div class="ckids">
             <For each={kids()}>

@@ -2,8 +2,9 @@ import { createSignal, onMount, Show } from "solid-js";
 import { createHnWriteClient, probeWriteSession, writeSessionLabel, type WriteSessionState } from "../../hnWrite/client";
 import { runWriteAction } from "../../hnWrite/actions";
 import { detectTransport } from "../../hnWrite/browserTransport";
-import { hnItemUrl, hnReplyUrl } from "../../hnWrite/deepLinks";
+import { hnItemUrl } from "../../hnWrite/deepLinks";
 import { SubmitForm } from "./SubmitForm";
+import { ReplyForm } from "./ReplyForm";
 import "../write-bar.css";
 
 function openExternal(url: string) {
@@ -18,6 +19,7 @@ export function WriteBar(props: {
   const client = createHnWriteClient(detectTransport());
   const [pending, setPending] = createSignal(false);
   const [submitOpen, setSubmitOpen] = createSignal(false);
+  const [replyOpen, setReplyOpen] = createSignal(false);
   const [sessionLabel, setSessionLabel] = createSignal<string | null>(null);
 
   onMount(() => {
@@ -28,7 +30,7 @@ export function WriteBar(props: {
   });
 
   const act = async (
-    op: "upvote" | "reply",
+    op: "upvote",
     payload: Record<string, unknown>,
     deepLinkUrl: string,
   ) => {
@@ -72,9 +74,9 @@ export function WriteBar(props: {
           type="button"
           class="write-act"
           disabled={pending()}
-          onClick={() => act("reply", { parentId: props.itemId, text: "" }, hnReplyUrl(props.itemId))}
+          onClick={() => setReplyOpen((open) => !open)}
         >
-          reply
+          {replyOpen() ? "hide reply" : "reply"}
         </button>
         <button type="button" class="write-act" disabled={pending()} onClick={openOnHn}>
           open on HN
@@ -88,6 +90,14 @@ export function WriteBar(props: {
           {submitOpen() ? "hide submit" : "submit"}
         </button>
       </div>
+      <Show when={replyOpen()}>
+        <ReplyForm
+          parentId={props.itemId}
+          client={client}
+          onStatus={props.onStatus}
+          onClose={() => setReplyOpen(false)}
+        />
+      </Show>
       <Show when={submitOpen()}>
         <SubmitForm
           client={client}

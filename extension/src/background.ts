@@ -1,7 +1,8 @@
 import browser from "webextension-polyfill";
 import { isAllowedSender } from "./allowlist";
-import { hnGet } from "./hn/fetch";
+import { hnGet, hnPost } from "./hn/fetch";
 import { withWriteLock } from "./hn/mutex";
+import { reply } from "./hn/reply";
 import { getSessionStatus } from "./hn/session";
 import { vote } from "./hn/vote";
 import type { HnWriteRequest, HnWriteResponse } from "./protocol";
@@ -11,6 +12,16 @@ export const EXTENSION_VERSION = browser.runtime.getManifest().version;
 function parseItemId(req: HnWriteRequest): number | null {
   const itemId = req.payload?.itemId;
   return typeof itemId === "number" && Number.isFinite(itemId) ? itemId : null;
+}
+
+function parseParentId(req: HnWriteRequest): number | null {
+  const parentId = req.payload?.parentId;
+  return typeof parentId === "number" && Number.isFinite(parentId) ? parentId : null;
+}
+
+function parseReplyText(req: HnWriteRequest): string | null {
+  const text = req.payload?.text;
+  return typeof text === "string" ? text : null;
 }
 
 async function handleVote(
@@ -23,6 +34,20 @@ async function handleVote(
     return { ...base, ok: false, code: "unsupported" };
   }
   return vote(itemId, how, { get: hnGet, requestId: req.requestId });
+}
+
+async function handleReply(req: HnWriteRequest): Promise<HnWriteResponse> {
+  const base = { v: 1 as const, requestId: req.requestId };
+  const parentId = parseParentId(req);
+  const text = parseReplyText(req);
+  if (parentId === null || text === null) {
+    return { ...base, ok: false, code: "unsupported" };
+  }
+  return reply(parentId, text, {
+    get: hnGet,
+    post: hnPost,
+    requestId: req.requestId,
+  });
 }
 
 export async function handleRequest(
@@ -52,6 +77,8 @@ export async function handleRequest(
       return withWriteLock(() => handleVote(req, "up"));
     case "unvote":
       return withWriteLock(() => handleVote(req, "un"));
+    case "reply":
+      return withWriteLock(() => handleReply(req));
     default:
       return { ...base, ok: false, code: "unsupported" };
   }

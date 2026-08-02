@@ -45,6 +45,12 @@
   border-bottom: 1px solid var(--theme-rule);
 }
 
+.reply-form {
+  display: grid;
+  gap: 6px;
+  padding: 6px 0 8px 16px;
+}
+
 .submit-form label {
   display: grid;
   gap: 2px;
