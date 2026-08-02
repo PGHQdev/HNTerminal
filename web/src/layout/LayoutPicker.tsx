@@ -1,6 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createEffect, For } from "solid-js";
 import { findLayout, LAYOUTS, type LayoutId } from "./layouts";
+import "./layout-picker.css";
 
 export type LayoutPickerProps = {
   open: boolean;
@@ -35,7 +36,7 @@ export function LayoutPicker(props: LayoutPickerProps) {
         <div class="theme-positioner">
           <Dialog.Content class="theme-dialog">
             <Dialog.Title>Choose layout</Dialog.Title>
-            <div role="radiogroup" aria-label="Layouts">
+            <div class="layout-list" role="radiogroup" aria-label="Layouts">
               <For each={LAYOUTS}>
                 {(layout) => (
                   <button

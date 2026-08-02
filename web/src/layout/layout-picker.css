@@ -1,6 +1,12 @@
-/* LayoutPicker styles (ticket 04). The Split Reader's `.psr` scaffold lived
-   here while the organism was a stub; the real pane styles now live in
-   organisms/split-reader.css. */
+/* LayoutPicker styles. NOTE: the shared `.theme-dialog [role="radiogroup"]`
+   rule in app.css sets a 2-column grid (themes are swatch cards); layouts are
+   text rows, so .layout-list overrides back to a single stack. */
+
+.theme-dialog .layout-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
 
 .layout-option {
   display: grid;
@@ -14,6 +20,7 @@
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--theme-rule);
+  border-radius: 0;
   cursor: pointer;
 }
 
@@ -24,7 +31,8 @@
 .layout-option:hover,
 .layout-option:focus-visible {
   background: var(--theme-surface);
-  outline: none;
+  outline: 1px solid var(--theme-focus);
+  outline-offset: -1px;
 }
 
 .layout-option[aria-checked="true"] .layout-option-name {
@@ -32,8 +40,7 @@
   font-weight: 700;
 }
 
-.layout-option-name { grid-row: 1; }
-.layout-option-tagline { grid-row: 2; color: var(--theme-muted); font-size: 12px; }
-.layout-option-hint { grid-row: 3; color: var(--theme-muted); font-size: 12px; }
+.layout-option-name { grid-row: 1; grid-column: 1; }
+.layout-option-tagline { grid-row: 2; grid-column: 1; color: var(--theme-muted); font-size: 12px; }
+.layout-option-hint { grid-row: 3; grid-column: 1; color: var(--theme-muted); font-size: 12px; }
 .layout-option-active { grid-row: 1 / -1; grid-column: 2; align-self: center; color: var(--theme-focus); }
-
