@@ -15,3 +15,8 @@ build/
 
 # MiniLM weights: fetched by backend/scripts/fetch-embed-model.sh, too big for git
 /backend/assets/embeddings/hf/
+
+# local artifacts
+.scratch/
+.superpowers/
+backend/hnterminal.db*
