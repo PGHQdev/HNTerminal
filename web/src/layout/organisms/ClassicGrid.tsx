@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
 } from "solid-js";
@@ -34,6 +35,7 @@ export function ClassicGrid(props: {
   onCursor: (index: number) => void;
   onOpen: (story: Story) => void;
   isNew: (id: number) => boolean;
+  onVisibleIndex?: (index: number) => void;
   onReady?: (handle: ClassicGridHandle) => void;
 }) {
   let scrollRef: HTMLDivElement | undefined;
@@ -53,8 +55,18 @@ export function ClassicGrid(props: {
     props.rows;
     requestAnimationFrame(measureSbw);
   });
+  // Only a cursor move may scroll the list. `on` is load-bearing: scrollToIndex
+  // reads the virtualizer's row count, so a plain effect would also re-run when
+  // a prefetched page appends and would yank a scrolling reader back to the
+  // cursor.
+  createEffect(on(() => props.cursor, (cursor) => virt.scrollToIndex(cursor)));
+
+  // Deepest row the viewport has reached (overscan included). Scrolling, not
+  // only j/k, has to drive the caller's prefetch — a mouse reader never moves
+  // the cursor.
   createEffect(() => {
-    virt.scrollToIndex(props.cursor);
+    const items = virt.getVirtualItems();
+    props.onVisibleIndex?.(items.length ? items[items.length - 1].index : 0);
   });
 
   const [wide, setWide] = createSignal(

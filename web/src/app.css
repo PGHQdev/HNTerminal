@@ -109,6 +109,13 @@ body {
   border-bottom: 1px solid var(--theme-rule);
 }
 
+.loaded-count {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  color: var(--theme-muted);
+}
+
 .topic {
   flex: none;
   padding: 2px 8px;

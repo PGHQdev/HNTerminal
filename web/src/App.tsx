@@ -18,6 +18,7 @@ import type { Story } from "./layout/types";
 import { fetchSearch, shouldFetchSearchQuery } from "./search/api";
 import type { SearchHit } from "./search/types";
 import {
+  accumulatedProgress,
   appendStories,
   SECTION_PAGE_SIZE,
   shouldPrefetchNext,
@@ -188,6 +189,8 @@ export function App() {
   // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
   // since the list underneath changes.
   const [cursor, setCursor] = createSignal(0);
+  // Deepest row the grid viewport has scrolled to, reported by ClassicGrid.
+  const [visibleIndex, setVisibleIndex] = createSignal(0);
   const [topics] = createResource(section, fetchTopics);
   const [accumulated, setAccumulated] = createSignal<Story[]>([]);
   const [loadedPages, setLoadedPages] = createSignal(0);
@@ -232,16 +235,42 @@ export function App() {
     setFailedPrefetchPage(null);
     setSectionError(null);
     setStale(false);
+    setVisibleIndex(0);
     void loadPage(key, 0, request);
   });
+
+  const [topic, setTopic] = createSignal("");
+  // Rendered rows plus, when a topic filter is on, where each one sits in the
+  // accumulated list — the prefetch threshold is measured in that space.
+  const filtered = createMemo(() => {
+    const all = accumulated();
+    const selected = topic();
+    if (!selected) return { rows: all, indices: null as number[] | null };
+    const rows: Story[] = [];
+    const indices: number[] = [];
+    all.forEach((story, index) => {
+      if (story.tags?.includes(selected)) {
+        rows.push(story);
+        indices.push(index);
+      }
+    });
+    return { rows, indices };
+  });
+  const rows = createMemo(() => filtered().rows);
 
   createEffect(() => {
     const key = section();
     const page = loadedPages();
+    const loadedCount = accumulated().length;
     if (
       shouldPrefetchNext({
-        cursor: cursor(),
-        loadedCount: accumulated().length,
+        progress: accumulatedProgress({
+          cursor: cursor(),
+          lastVisible: visibleIndex(),
+          loadedCount,
+          filteredIndices: filtered().indices,
+        }),
+        loadedCount,
         loadedPages: page,
         totalPages: totalPages(),
         inFlight: pageInFlight(),
@@ -250,13 +279,6 @@ export function App() {
     ) {
       void loadPage(key, page, sectionRequest);
     }
-  });
-
-  const [topic, setTopic] = createSignal("");
-  const rows = createMemo(() => {
-    const all = accumulated();
-    const selected = topic();
-    return selected ? all.filter((story) => story.tags?.includes(selected)) : all;
   });
 
   // The story whose discussion is open, or null for the grid.
@@ -481,6 +503,11 @@ export function App() {
             </button>
           )}
         </For>
+        <Show when={!searchActive() && total() > accumulated().length}>
+          <span class="loaded-count" role="status">
+            loaded {accumulated().length} of {total()}
+          </span>
+        </Show>
       </nav>
 
       <Show when={!searchActive() && sectionError()}>
@@ -505,6 +532,7 @@ export function App() {
             onCursor={setCursor}
             onOpen={setSelected}
             isNew={isNew}
+            onVisibleIndex={setVisibleIndex}
             onReady={(handle) => {
               gridHandle = handle;
             }}
