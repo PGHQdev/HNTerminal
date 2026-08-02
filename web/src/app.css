@@ -306,6 +306,19 @@ body {
   color: var(--theme-stale);
 }
 
+.msg.offline {
+  color: var(--theme-stale);
+}
+
+.linkish {
+  border: none;
+  background: none;
+  color: var(--theme-link);
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
 .by {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -37,6 +37,11 @@ import { detectTransport } from "./hnWrite/browserTransport";
 import {
   hnDeleteConfirmUrl,
 } from "./hnWrite/deepLinks";
+import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "./pwa/installPrompt";
+import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
+import { prefetchUrls, sectionPagePath } from "./pwa/prefetch";
+import { getPwa } from "./pwa/register";
+import { resolveBanner, bannerMessage } from "./pwa/status";
 import "./theme/themes.css";
 import "./layout/write-bar.css";
 import "./app.css";
@@ -126,6 +131,11 @@ function shape(comments: Comment[]): {
 
 // Fixed enumeration — mirrors the backend section table (a small stable set,
 // not worth an endpoint just to fetch six constants).
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 const SECTIONS = [
   { key: "top", label: "Top" },
   { key: "new", label: "New" },
@@ -187,6 +197,14 @@ function persistHighwater(ids: number[]) {
 
 export function App() {
   const storage = safeLocalStorage() ?? { getItem: () => null, setItem: () => undefined };
+  const pwa = getPwa();
+  const [online, setOnline] = createSignal(navigator.onLine);
+  const [deferredPrompt, setDeferredPrompt] = createSignal<BeforeInstallPromptEvent | null>(null);
+  const [installDismissed, setInstallDismissed] = createSignal(readInstallDismissed(storage));
+  const [updateReady, setUpdateReady] = createSignal(false);
+  const [detailCached, setDetailCached] = createSignal(false);
+  pwa.onNeedRefresh(() => setUpdateReady(true));
+
   const preference = createThemePreference({ root: document.documentElement, storage });
   const [theme, setTheme] = createSignal<ThemeId>(preference.current);
   const [themePickerOpen, setThemePickerOpen] = createSignal(false);
@@ -225,6 +243,7 @@ export function App() {
       if (page === 0) setStale(result.stale);
       if (page > 0) setFailedPrefetchPage(null);
       setSectionError(null);
+      if (online()) prefetchUrls([sectionPagePath(key, page)]);
     } catch (err) {
       if (request === sectionRequest && key === section()) {
         if (page === 0) setSectionError(err instanceof Error ? err : new Error(String(err)));
@@ -294,6 +313,42 @@ export function App() {
 
   // The story whose discussion is open, or null for the grid.
   const [selected, setSelected] = createSignal<Story | null>(null);
+
+  const openItem = (story: Story) => {
+    const opened = rememberOpenedItem(storage, story.id);
+    if (online()) prefetchUrls(itemApiPaths(opened));
+    setDetailCached(false);
+    setSelected(story);
+  };
+
+  createEffect(() => {
+    if (!selected()) setDetailCached(false);
+  });
+
+  const bannerKind = createMemo(() =>
+    resolveBanner({
+      online: online(),
+      upstreamStale: stale(),
+      hasCachedContent: accumulated().length > 0 || detailCached(),
+      offlineMiss:
+        !online() &&
+        !pageInFlight() &&
+        accumulated().length === 0 &&
+        sectionError() !== null,
+    }),
+  );
+
+  const promptInstall = async () => {
+    const prompt = deferredPrompt();
+    if (!prompt) return;
+    await prompt.prompt();
+    setDeferredPrompt(null);
+  };
+
+  const dismissInstall = () => {
+    writeInstallDismissed(storage);
+    setInstallDismissed(true);
+  };
 
   // Highest id seen before this session, fixed for the session so "new" markers
   // stay stable across section switches. Each loaded list advances the stored
@@ -485,7 +540,7 @@ export function App() {
         case "o":
         case "Enter": {
           const hit = searchHits()[searchCursor()];
-          if (hit) setSelected(hitToStory(hit));
+          if (hit) openItem(hitToStory(hit));
           break;
         }
         case "[":
@@ -512,7 +567,7 @@ export function App() {
       case "o":
       case "Enter": {
         const s = rows()[cursor()];
-        if (s) setSelected(s);
+        if (s) openItem(s);
         break;
       }
       case "[":
@@ -530,9 +585,23 @@ export function App() {
     e.preventDefault();
   };
   onMount(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("keydown", onKey);
+    onCleanup(() => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("keydown", onKey);
+    });
   });
-  onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (
     <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
@@ -576,11 +645,49 @@ export function App() {
         </For>
       </nav>
 
-      <Show when={!searchActive() && sectionError()}>
-        <p class="msg">Failed to load: {String(sectionError())}</p>
+      <Show when={shouldShowInstall({ deferredPrompt: !!deferredPrompt(), dismissed: installDismissed() })}>
+        <p class="msg pwa-install" role="status">
+          Install HNTerminal?{" "}
+          <button type="button" class="linkish" onClick={() => void promptInstall()}>
+            Install
+          </button>
+          {" · "}
+          <button type="button" class="linkish" onClick={dismissInstall}>
+            Not now
+          </button>
+        </p>
       </Show>
-      <Show when={!searchActive() && stale()}>
-        <p class="msg stale" role="status">Showing cached data while Hacker News is unavailable.</p>
+      <Show when={updateReady()}>
+        <p class="msg pwa-update" role="status">
+          Update available —{" "}
+          <button
+            type="button"
+            class="linkish"
+            onClick={() => {
+              pwa.update();
+              setUpdateReady(false);
+            }}
+          >
+            reload
+          </button>
+        </p>
+      </Show>
+      <Show when={!searchActive() && bannerMessage(bannerKind())}>
+        {(msg) => (
+          <p
+            class="msg"
+            classList={{
+              stale: bannerKind() === "upstream-stale",
+              offline: bannerKind() === "offline-cached" || bannerKind() === "offline-miss",
+            }}
+            role="status"
+          >
+            {msg()}
+          </p>
+        )}
+      </Show>
+      <Show when={!searchActive() && sectionError() && bannerKind() !== "offline-miss"}>
+        <p class="msg">Failed to load: {String(sectionError())}</p>
       </Show>
       <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
         <p class="msg">Loading…</p>
@@ -596,7 +703,7 @@ export function App() {
             rows={rows()}
             cursor={cursor()}
             onCursor={setCursor}
-            onOpen={setSelected}
+            onOpen={openItem}
             isNew={isNew}
             onVisibleIndex={setVisibleIndex}
             onReady={(handle) => {
@@ -609,7 +716,7 @@ export function App() {
           hits={searchHits()}
           cursor={searchCursor()}
           onCursor={setSearchCursor}
-          onOpen={(hit) => setSelected(hitToStory(hit))}
+          onOpen={(hit) => openItem(hitToStory(hit))}
           loading={searchLoading()}
           error={searchError()}
           onReady={(handle) => {
@@ -632,6 +739,7 @@ export function App() {
         {(s) => (
           <Detail
             story={s()}
+            onDetailLoaded={() => setDetailCached(true)}
             onStatus={setCmdStatus}
             onClose={() => {
               setSelected(null);
@@ -649,8 +757,16 @@ function openExternal(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-function Detail(props: { story: Story; onClose: () => void; onStatus: (message: string) => void }) {
+function Detail(props: {
+  story: Story;
+  onClose: () => void;
+  onStatus: (message: string) => void;
+  onDetailLoaded?: () => void;
+}) {
   const [detail] = createResource(() => props.story.id, fetchItem);
+  createEffect(() => {
+    if (detail()) props.onDetailLoaded?.();
+  });
   const summary = () => shape(detail()?.comments ?? []);
   const writeClient = createHnWriteClient(detectTransport());
   const [username, setUsername] = createSignal<string | null>(null);
