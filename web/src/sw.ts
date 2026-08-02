@@ -3,7 +3,7 @@
 import { ExpirationPlugin } from "workbox-expiration";
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
+import { NetworkOnly, StaleWhileRevalidate, CacheFirst } from "workbox-strategies";
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -18,6 +18,15 @@ registerRoute(
 
 const apiExpiration = (maxEntries: number) =>
   new ExpirationPlugin({ maxEntries, maxAgeSeconds: 60 * 60 * 24 * 7 });
+
+// Item threads have their own expiration: the backend caches item detail for
+// itemTTL (10 minutes), so a 600s CacheFirst window keeps the SW and backend
+// TTLs aligned. See docs/adr/0007-miss-only-item-rate-limiting.md and ticket 08
+// for the ship-ordering rule that gates this behind the miss-only rate limiter.
+const itemExpiration = new ExpirationPlugin({
+  maxEntries: 80,
+  maxAgeSeconds: 600,
+});
 
 registerRoute(
   ({ url }) => url.pathname.startsWith("/api/section/"),
@@ -37,9 +46,9 @@ registerRoute(
 
 registerRoute(
   ({ url }) => url.pathname.startsWith("/api/item/"),
-  new StaleWhileRevalidate({
+  new CacheFirst({
     cacheName: "api-item",
-    plugins: [apiExpiration(30)],
+    plugins: [itemExpiration],
   }),
 );
 

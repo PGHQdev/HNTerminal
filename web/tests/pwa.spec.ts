@@ -4,7 +4,7 @@
  *   PWA_PREVIEW=1 BASE_URL=http://127.0.0.1:4173 bunx playwright test tests/pwa.spec.ts
  */
 import { expect, test, type Page } from "@playwright/test";
-import { gridStories } from "./helpers";
+import { gridStories, searchDetail } from "./helpers";
 
 function shouldSkipPwaTests(): boolean {
   if (process.env.PWA_PREVIEW === "1") return false;
@@ -48,6 +48,15 @@ async function clearSectionCache(page: Page) {
     const keys = await cache.keys();
     await Promise.all(keys.map((key) => cache.delete(key)));
   });
+}
+
+async function seedItemCache(page: Page) {
+  await page.evaluate(async (detail) => {
+    const cache = await caches.open("api-item");
+    const request = new Request(new URL("/api/item/42", location.origin).href);
+    const body = JSON.stringify({ ...detail, title: "Cached item thread" });
+    await cache.put(request, new Response(body, { headers: { "Content-Type": "application/json" } }));
+  }, searchDetail);
 }
 
 test.describe("PWA", () => {
@@ -103,6 +112,39 @@ test.describe("PWA", () => {
     });
     await page.reload();
     await expect(page.getByText("Unavailable offline.")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("serves cached item thread from service worker with no network request (CacheFirst)", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForServiceWorker(page);
+    await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller != null);
+    await seedItemCache(page);
+
+    // Sentinel: if the service worker goes to the network, this body is served
+    // and the counter increments. A CacheFirst hit serves the seeded body and
+    // never touches the network (Playwright routing does not see SW-served
+    // responses), so the counter stays at zero.
+    let networkHits = 0;
+    await page.route("**/api/item/*", (route) => {
+      networkHits += 1;
+      void route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...searchDetail, title: "From network" }),
+      });
+    });
+
+    const result = await page.evaluate(async () => {
+      const res = await fetch("/api/item/42");
+      return { status: res.status, body: await res.json() };
+    });
+
+    expect(result.status).toBe(200);
+    expect(result.body.title).toBe("Cached item thread");
+    expect(networkHits).toBe(0);
   });
 
   // Follow-up: E2E for waiting-worker update flow is flaky without a test hook;
