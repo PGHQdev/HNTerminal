@@ -1,0 +1,85 @@
+import { createSignal, Show } from "solid-js";
+import { createHnWriteClient } from "../../hnWrite/client";
+import { runWriteAction } from "../../hnWrite/actions";
+import { detectTransport } from "../../hnWrite/browserTransport";
+import { hnItemUrl, hnReplyUrl } from "../../hnWrite/deepLinks";
+import { SubmitForm } from "./SubmitForm";
+import "../write-bar.css";
+
+function openExternal(url: string) {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export function WriteBar(props: { itemId: number; onStatus: (message: string) => void }) {
+  const client = createHnWriteClient(detectTransport());
+  const [pending, setPending] = createSignal(false);
+  const [submitOpen, setSubmitOpen] = createSignal(false);
+
+  const act = async (
+    op: "upvote" | "reply",
+    payload: Record<string, unknown>,
+    deepLinkUrl: string,
+  ) => {
+    if (pending()) return;
+    setPending(true);
+    try {
+      const result = await runWriteAction({
+        client,
+        op,
+        payload,
+        deepLinkUrl,
+        openExternal,
+      });
+      props.onStatus(result.message);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const openOnHn = () => {
+    const url = hnItemUrl(props.itemId);
+    openExternal(url);
+    props.onStatus("Opening on Hacker News");
+  };
+
+  return (
+    <>
+      <div class="write-bar" aria-label="Write actions">
+        <button
+          type="button"
+          class="write-act"
+          disabled={pending()}
+          onClick={() => act("upvote", { itemId: props.itemId }, hnItemUrl(props.itemId))}
+        >
+          upvote
+        </button>
+        <button
+          type="button"
+          class="write-act"
+          disabled={pending()}
+          onClick={() => act("reply", { parentId: props.itemId, text: "" }, hnReplyUrl(props.itemId))}
+        >
+          reply
+        </button>
+        <button type="button" class="write-act" disabled={pending()} onClick={openOnHn}>
+          open on HN
+        </button>
+        <button
+          type="button"
+          class="write-act"
+          disabled={pending()}
+          onClick={() => setSubmitOpen((open) => !open)}
+        >
+          {submitOpen() ? "hide submit" : "submit"}
+        </button>
+      </div>
+      <Show when={submitOpen()}>
+        <SubmitForm
+          client={client}
+          onStatus={props.onStatus}
+          onClose={() => setSubmitOpen(false)}
+        />
+      </Show>
+    </>
+  );
+}

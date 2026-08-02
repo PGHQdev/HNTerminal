@@ -28,7 +28,17 @@ import { createThemePreference, type ThemeStorage } from "./theme/themePreferenc
 import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import { parseAndDispatch, helpText } from "./commands/dispatch";
+import { WriteBar } from "./layout/molecules/WriteBar";
+import { createHnWriteClient } from "./hnWrite/client";
+import { runWriteAction } from "./hnWrite/actions";
+import { detectTransport } from "./hnWrite/browserTransport";
+import {
+  hnDeleteConfirmUrl,
+  hnEditUrl,
+  hnReplyUrl,
+} from "./hnWrite/deepLinks";
 import "./theme/themes.css";
+import "./layout/write-bar.css";
 import "./app.css";
 
 function hitToStory(hit: SearchHit): Story {
@@ -622,6 +632,7 @@ export function App() {
         {(s) => (
           <Detail
             story={s()}
+            onStatus={setCmdStatus}
             onClose={() => {
               setSelected(null);
               if (searchActive()) searchHandle?.focus();
@@ -634,9 +645,15 @@ export function App() {
   );
 }
 
-function Detail(props: { story: Story; onClose: () => void }) {
+function openExternal(url: string) {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function Detail(props: { story: Story; onClose: () => void; onStatus: (message: string) => void }) {
   const [detail] = createResource(() => props.story.id, fetchItem);
   const summary = () => shape(detail()?.comments ?? []);
+  const writeClient = createHnWriteClient(detectTransport());
+  const [username] = createSignal<string | null>(null);
 
   // `c` collapses/expands the thread focus is inside; when focus hasn't reached
   // a comment yet (dialog just opened) it falls back to the first thread, so the
@@ -678,6 +695,7 @@ function Detail(props: { story: Story; onClose: () => void }) {
                 ×
               </Dialog.CloseButton>
             </div>
+            <WriteBar itemId={props.story.id} onStatus={props.onStatus} />
 
             <Show when={detail()}>
               {(d) => (
@@ -719,7 +737,16 @@ function Detail(props: { story: Story; onClose: () => void }) {
                     </section>
                   </Show>
                   <div class="thread">
-                    <For each={d().comments}>{(c) => <CommentNode c={c} />}</For>
+                    <For each={d().comments}>
+                      {(c) => (
+                        <CommentNode
+                          c={c}
+                          username={username()}
+                          writeClient={writeClient}
+                          onStatus={props.onStatus}
+                        />
+                      )}
+                    </For>
                   </div>
                 </>
               )}
@@ -774,10 +801,38 @@ function renderSafeComment(target: HTMLElement, raw: string) {
   parsed.childNodes.forEach((child) => copy(child, target));
 }
 
-function CommentNode(props: { c: Comment }) {
+function CommentNode(props: {
+  c: Comment;
+  username: string | null;
+  writeClient: ReturnType<typeof createHnWriteClient>;
+  onStatus: (message: string) => void;
+}) {
   const [collapsed, setCollapsed] = createSignal(false);
+  const [pending, setPending] = createSignal(false);
   const kids = () => props.c.children ?? [];
   const hidden = () => shape([props.c]).count - 1;
+  const showOwnActions = () => props.username !== null && props.username === props.c.by;
+
+  const act = async (
+    op: "reply" | "editComment" | "deleteComment",
+    payload: Record<string, unknown>,
+    deepLinkUrl: string,
+  ) => {
+    if (pending()) return;
+    setPending(true);
+    try {
+      const result = await runWriteAction({
+        client: props.writeClient,
+        op,
+        payload,
+        deepLinkUrl,
+        openExternal,
+      });
+      props.onStatus(result.message);
+    } finally {
+      setPending(false);
+    }
+  };
 
   return (
     <div class="comment">
@@ -791,6 +846,38 @@ function CommentNode(props: { c: Comment }) {
         </button>
         <span class="cby">{props.c.by}</span>
         <span class="cage muted">{fmtAge(props.c.time)}</span>
+        <button
+          type="button"
+          class="write-act"
+          disabled={pending()}
+          onClick={() =>
+            act("reply", { parentId: props.c.id, text: "" }, hnReplyUrl(props.c.id))
+          }
+        >
+          reply
+        </button>
+        <Show when={showOwnActions()}>
+          <button
+            type="button"
+            class="write-act"
+            disabled={pending()}
+            onClick={() =>
+              act("editComment", { itemId: props.c.id, text: "" }, hnEditUrl(props.c.id))
+            }
+          >
+            edit
+          </button>
+          <button
+            type="button"
+            class="write-act"
+            disabled={pending()}
+            onClick={() =>
+              act("deleteComment", { itemId: props.c.id }, hnDeleteConfirmUrl(props.c.id))
+            }
+          >
+            delete
+          </button>
+        </Show>
         <Show when={collapsed() && kids().length > 0}>
           <span class="muted"> ({hidden()} hidden)</span>
         </Show>
@@ -804,7 +891,16 @@ function CommentNode(props: { c: Comment }) {
         />
         <Show when={kids().length > 0}>
           <div class="ckids">
-            <For each={kids()}>{(k) => <CommentNode c={k} />}</For>
+            <For each={kids()}>
+              {(k) => (
+                <CommentNode
+                  c={k}
+                  username={props.username}
+                  writeClient={props.writeClient}
+                  onStatus={props.onStatus}
+                />
+              )}
+            </For>
           </div>
         </Show>
       </Show>
