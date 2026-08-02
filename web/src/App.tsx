@@ -10,14 +10,34 @@ import {
 } from "solid-js";
 import { Dialog } from "@kobalte/core/dialog";
 import { ClassicGrid, type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
+import { SearchPalette } from "./layout/molecules/SearchPalette";
+import { SearchResults, type SearchResultsHandle } from "./layout/organisms/SearchResults";
 import { ROW_H } from "./layout/columns";
 import { fmtAge } from "./layout/format";
 import type { Story } from "./layout/types";
+import { fetchSearch, shouldFetchSearchQuery } from "./search/api";
+import type { SearchHit } from "./search/types";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import type { ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
 import "./theme/themes.css";
 import "./app.css";
+
+function hitToStory(hit: SearchHit): Story {
+  return {
+    id: hit.id,
+    title: hit.title,
+    url: hit.url,
+    score: hit.points,
+    descendants: hit.num_comments,
+    by: hit.author,
+    time: hit.created_at_i,
+    type: "story",
+    velocity: 0,
+    heat: 0,
+    controversy: 0,
+  };
+}
 
 type Comment = {
   id: number;
@@ -187,11 +207,81 @@ export function App() {
     setTopic("");
   });
 
+  const [searchActive, setSearchActive] = createSignal(false);
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  const [searchQuery, setSearchQuery] = createSignal("");
+  const [searchHits, setSearchHits] = createSignal<SearchHit[]>([]);
+  const [searchCursor, setSearchCursor] = createSignal(0);
+  const [searchLoading, setSearchLoading] = createSignal(false);
+  const [searchError, setSearchError] = createSignal<string | null>(null);
+
+  createEffect(() => {
+    if (!searchActive()) return;
+    const q = searchQuery();
+    const ctrl = new AbortController();
+    setSearchLoading(shouldFetchSearchQuery(q));
+    const timer = setTimeout(async () => {
+      if (!shouldFetchSearchQuery(q)) {
+        setSearchHits([]);
+        setSearchError(null);
+        setSearchLoading(false);
+        return;
+      }
+      try {
+        const res = await fetchSearch(q, 0, ctrl.signal);
+        setSearchHits(res.hits);
+        setSearchCursor(0);
+        setSearchError(null);
+      } catch (err) {
+        if (ctrl.signal.aborted) return;
+        setSearchHits([]);
+        setSearchError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (!ctrl.signal.aborted) setSearchLoading(false);
+      }
+    }, 200);
+    onCleanup(() => {
+      clearTimeout(timer);
+      ctrl.abort();
+    });
+  });
+
   let gridHandle: ClassicGridHandle | undefined;
+  let searchHandle: SearchResultsHandle | undefined;
+
+  const exitSearch = () => {
+    setPaletteOpen(false);
+    setSearchActive(false);
+    setSearchQuery("");
+    setSearchHits([]);
+    setSearchCursor(0);
+    setSearchError(null);
+    setSearchLoading(false);
+    queueMicrotask(() => gridHandle?.focus());
+  };
+
+  const openSearchPalette = () => {
+    setSearchActive(true);
+    setPaletteOpen(true);
+  };
+
+  const onPaletteOpenChange = (open: boolean) => {
+    setPaletteOpen(open);
+    if (!open) {
+      if (!searchQuery().trim()) exitSearch();
+      else queueMicrotask(() => searchHandle?.focus());
+    }
+  };
 
   const move = (delta: number) =>
     setCursor((c) => {
       const n = rows().length;
+      if (n === 0) return 0;
+      return Math.max(0, Math.min(n - 1, c + delta));
+    });
+  const moveSearch = (delta: number) =>
+    setSearchCursor((c) => {
+      const n = searchHits().length;
       if (n === 0) return 0;
       return Math.max(0, Math.min(n - 1, c + delta));
     });
@@ -206,6 +296,46 @@ export function App() {
     if (selected() || themePickerOpen()) return;
     const target = e.target as HTMLElement | null;
     if (target?.matches("input, textarea, select, [contenteditable=\"true\"]")) return;
+
+    if (e.key === "/" || e.key === "s") {
+      e.preventDefault();
+      openSearchPalette();
+      return;
+    }
+
+    if (searchActive()) {
+      switch (e.key) {
+        case "Escape":
+          if (paletteOpen()) onPaletteOpenChange(false);
+          else if (!searchQuery().trim()) exitSearch();
+          else exitSearch();
+          break;
+        case "j":
+          moveSearch(1);
+          break;
+        case "k":
+          moveSearch(-1);
+          break;
+        case "a":
+        case "o":
+        case "Enter": {
+          const hit = searchHits()[searchCursor()];
+          if (hit) setSelected(hitToStory(hit));
+          break;
+        }
+        case "[":
+        case "]":
+          break;
+        case "t":
+          setThemePickerOpen(true);
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+      return;
+    }
+
     switch (e.key) {
       case "j":
         move(1);
@@ -280,28 +410,52 @@ export function App() {
         </For>
       </nav>
 
-      <Show when={stories.error}>
+      <Show when={!searchActive() && stories.error}>
         <p class="msg">Failed to load: {String(stories.error)}</p>
       </Show>
-      <Show when={stories()?.stale}>
+      <Show when={!searchActive() && stories()?.stale}>
         <p class="msg stale" role="status">Showing cached data while Hacker News is unavailable.</p>
       </Show>
-      <Show when={stories.loading}>
+      <Show when={!searchActive() && stories.loading}>
         <p class="msg">Loading…</p>
       </Show>
-      <Show when={!stories.loading && !stories.error && rows().length === 0}>
+      <Show when={!searchActive() && !stories.loading && !stories.error && rows().length === 0}>
         <p class="msg">No stories in this section.</p>
       </Show>
 
-      <ClassicGrid
-        rows={rows()}
-        cursor={cursor()}
-        onCursor={setCursor}
-        onOpen={setSelected}
-        isNew={isNew}
-        onReady={(handle) => {
-          gridHandle = handle;
-        }}
+      <Show
+        when={searchActive()}
+        fallback={
+          <ClassicGrid
+            rows={rows()}
+            cursor={cursor()}
+            onCursor={setCursor}
+            onOpen={setSelected}
+            isNew={isNew}
+            onReady={(handle) => {
+              gridHandle = handle;
+            }}
+          />
+        }
+      >
+        <SearchResults
+          hits={searchHits()}
+          cursor={searchCursor()}
+          onCursor={setSearchCursor}
+          onOpen={(hit) => setSelected(hitToStory(hit))}
+          loading={searchLoading()}
+          error={searchError()}
+          onReady={(handle) => {
+            searchHandle = handle;
+          }}
+        />
+      </Show>
+
+      <SearchPalette
+        open={paletteOpen()}
+        query={searchQuery()}
+        onQuery={setSearchQuery}
+        onOpenChange={onPaletteOpenChange}
       />
 
       <Show when={selected()}>
@@ -310,7 +464,8 @@ export function App() {
             story={s()}
             onClose={() => {
               setSelected(null);
-              gridHandle?.focus();
+              if (searchActive()) searchHandle?.focus();
+              else gridHandle?.focus();
             }}
           />
         )}
