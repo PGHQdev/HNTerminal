@@ -30,4 +30,9 @@ export type LayoutProps = {
   isNew: (id: number) => boolean;
   onVisibleIndex?: (index: number) => void;
   onReady?: (handle: LayoutHandle) => void;
+  // Column sorting: optional — layouts without a header row simply receive the
+  // already-sorted rows and ignore these.
+  sort?: import("./sort").SortState;
+  onSort?: (key: import("./sort").SortKey) => void;
+  onSortReset?: () => void;
 };

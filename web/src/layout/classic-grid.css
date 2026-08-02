@@ -28,6 +28,37 @@
   padding-right: calc(8px + var(--sbw, 0px));
 }
 
+/* Column headers are sort buttons: click sorts, click again reverses. */
+.sort-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.sort-head:hover,
+.sort-head:focus-visible {
+  color: var(--theme-fg);
+  text-decoration: underline;
+  outline: none;
+}
+
+.sort-head.active {
+  color: var(--theme-focus);
+}
+
+.sort-arrow {
+  font-size: 9px;
+}
+
 .scroll {
   flex: 1;
   overflow-y: auto;

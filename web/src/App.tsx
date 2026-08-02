@@ -24,6 +24,7 @@ import {
   shouldPrefetchNext,
   type SectionPageResponse,
 } from "./section/pagination";
+import { nextSort, sortStories, type SortKey, type SortState } from "./layout/sort";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import { isThemeId, type ThemeId } from "./theme/themes";
 import { ThemePicker } from "./theme/ThemePicker";
@@ -242,7 +243,20 @@ export function App() {
     });
     return { rows, indices };
   });
-  const rows = createMemo(() => filtered().rows);
+  // Column sorting: a client-side lens over the loaded list (see sort.ts).
+  // The cursor follows the selected story by id — re-sorting must never lose
+  // your place.
+  const [sort, setSort] = createSignal<SortState>(null);
+  const resortKeepingSelection = (next: SortState) => {
+    const currentStory = rows()[cursor()];
+    setSort(next);
+    const idx = rows().findIndex((s) => s.id === currentStory?.id);
+    if (idx >= 0) setCursor(idx);
+  };
+  const handleSort = (key: SortKey) => resortKeepingSelection(nextSort(sort(), key));
+  const handleSortReset = () => resortKeepingSelection(null);
+
+  const rows = createMemo(() => sortStories(filtered().rows, sort()));
 
   createEffect(() => {
     const key = section();
@@ -696,6 +710,9 @@ export function App() {
                 onOpen={openItem}
                 isNew={isNew}
                 onVisibleIndex={setVisibleIndex}
+                sort={sort()}
+                onSort={handleSort}
+                onSortReset={handleSortReset}
                 onReady={(handle) => {
                   gridHandle = handle;
                 }}

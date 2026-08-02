@@ -16,28 +16,19 @@ import { Rank } from "../atoms/Rank";
 import { Score } from "../atoms/Score";
 import { Velocity } from "../atoms/Velocity";
 import { CLASSIC_GRID_COLUMNS, MOBILE_QUERY, MOBILE_ROW_H, ROW_H } from "../columns";
+import { defaultDir, type SortKey } from "../sort";
 import { domainCategory, fmtAge, fmtVel, hostname, weight } from "../format";
 import { TitleCell } from "../molecules/TitleCell";
 import { RISING_MIN_COUNT, selectRising } from "../rising";
 import { RisingRail } from "./RisingRail";
-import type { Story } from "../types";
+import type { LayoutProps } from "../types";
 import "../classic-grid.css";
 
 const WIDE_QUERY = "(min-width: 1100px)";
 
-export type ClassicGridHandle = {
-  focus: () => void;
-};
+export type ClassicGridHandle = { focus: () => void };
 
-export function ClassicGrid(props: {
-  rows: Story[];
-  cursor: number;
-  onCursor: (index: number) => void;
-  onOpen: (story: Story) => void;
-  isNew: (id: number) => boolean;
-  onVisibleIndex?: (index: number) => void;
-  onReady?: (handle: ClassicGridHandle) => void;
-}) {
+export function ClassicGrid(props: LayoutProps) {
   let scrollRef: HTMLDivElement | undefined;
   const [mobile, setMobile] = createSignal(
     typeof window !== "undefined" ? window.matchMedia(MOBILE_QUERY).matches : false,
@@ -102,7 +93,52 @@ export function ClassicGrid(props: {
       <div class="classic-grid-main">
         <div class="grid-cols head" style={{ "--sbw": `${sbw()}px` }}>
           <For each={[...CLASSIC_GRID_COLUMNS]}>
-            {(label) => <span classList={{ num: label !== "title" && label !== "domain" }}>{label}</span>}
+            {(label) => {
+              if (label === "#") {
+                // Feed order: an explicit reset when a sort is active.
+                return (
+                  <button
+                    type="button"
+                    class="sort-head"
+                    classList={{ active: props.sort !== null }}
+                    title="Feed order"
+                    onClick={() => props.onSortReset?.()}
+                  >
+                    {label}
+                  </button>
+                );
+              }
+              const key = (): SortKey =>
+                label === "title"
+                  ? "title"
+                  : label === "pts"
+                    ? "score"
+                    : label === "vel"
+                      ? "velocity"
+                      : label === "cmt"
+                        ? "comments"
+                        : label === "age"
+                          ? "age"
+                          : "domain";
+              const active = () => props.sort?.key === key();
+              return (
+                <button
+                  type="button"
+                  class="sort-head"
+                  classList={{ num: label !== "title" && label !== "domain", active: active() }}
+                  aria-sort={active() ? (props.sort!.dir === "asc" ? "ascending" : "descending") : undefined}
+                  title={`Sort by ${label}${active() ? " (click to reverse)" : `, ${defaultDir(key())} first`}`}
+                  onClick={() => props.onSort?.(key())}
+                >
+                  {label}
+                  {active() && (
+                    <span class="sort-arrow" aria-hidden="true">
+                      {props.sort!.dir === "asc" ? "▲" : "▼"}
+                    </span>
+                  )}
+                </button>
+              );
+            }}
           </For>
         </div>
         <div

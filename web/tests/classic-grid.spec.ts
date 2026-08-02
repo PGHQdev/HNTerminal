@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
 test("classic grid uses the lean column set", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".row").first()).toBeVisible();
-  const headers = await page.locator(".grid-cols.head span").allTextContents();
+  const headers = await page.locator(".grid-cols.head button").allTextContents();
   expect(headers.map((h) => h.trim().toLowerCase())).toEqual([
     "#",
     "title",
@@ -92,4 +92,34 @@ test("high-score heat gutter exceeds the old 6px cap and stays within 14px", asy
   );
   expect(width).toBeGreaterThan(6);
   expect(width).toBeLessThanOrEqual(14);
+});
+
+test("column headers sort both directions, selection follows the story, # resets", async ({ page }) => {
+  await page.goto("/");
+  const firstTitle = () => page.locator(".grid-cols.row").first().locator(".title").innerText();
+
+  // Feed order: "Short tagged headline" first.
+  await expect.poll(firstTitle).toBe("Short tagged headline");
+
+  // pts → biggest first: "Another story" (score 10) stays second... 900 > 10, so feed order
+  // is already pts-desc; title sort gives a clearer flip: "Another..." (a) first.
+  await page.getByRole("button", { name: /^title/ }).click();
+  await expect.poll(firstTitle).toBe("Another story without tags");
+  // click again reverses
+  await page.getByRole("button", { name: /^title/ }).click();
+  await expect.poll(firstTitle).toBe("Short tagged headline");
+
+  // selection follows the story through a sort
+  await page.getByRole("button", { name: /^title/ }).click(); // asc: Another first
+  await expect.poll(firstTitle).toBe("Another story without tags");
+  await page.keyboard.press("j"); // cursor to row 2 = "Short tagged headline"
+  await expect(page.locator(".grid-cols.row.selected .title")).toHaveText("Short tagged headline");
+  await page.getByRole("button", { name: /^pts/ }).click(); // score desc: Short(900) first
+  await expect.poll(firstTitle).toBe("Short tagged headline");
+  await expect(page.locator(".grid-cols.row.selected .title")).toHaveText("Short tagged headline");
+
+  // "#" resets to feed order
+  await page.getByRole("button", { name: /^title/ });
+  await page.getByRole("button", { name: "#", exact: true }).click();
+  await expect.poll(firstTitle).toBe("Short tagged headline");
 });
