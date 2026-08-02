@@ -1,5 +1,22 @@
 export type BannerKind = "none" | "upstream-stale" | "offline-cached" | "offline-miss";
 
+/** True when offline with no list rows and a failed section fetch, unless detail is cached. */
+export function listOfflineMiss(input: {
+  online: boolean;
+  pageInFlight: boolean;
+  accumulatedLength: number;
+  sectionError: boolean;
+  detailCached: boolean;
+}): boolean {
+  return (
+    !input.online &&
+    !input.pageInFlight &&
+    input.accumulatedLength === 0 &&
+    input.sectionError &&
+    !input.detailCached
+  );
+}
+
 export function resolveBanner(input: {
   online: boolean;
   upstreamStale: boolean;

@@ -41,7 +41,7 @@ import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "
 import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
 import { prefetchUrls, sectionPagePath } from "./pwa/prefetch";
 import { getPwa } from "./pwa/register";
-import { resolveBanner, bannerMessage } from "./pwa/status";
+import { resolveBanner, bannerMessage, listOfflineMiss } from "./pwa/status";
 import "./theme/themes.css";
 import "./layout/write-bar.css";
 import "./app.css";
@@ -330,11 +330,13 @@ export function App() {
       online: online(),
       upstreamStale: stale(),
       hasCachedContent: accumulated().length > 0 || detailCached(),
-      offlineMiss:
-        !online() &&
-        !pageInFlight() &&
-        accumulated().length === 0 &&
-        sectionError() !== null,
+      offlineMiss: listOfflineMiss({
+        online: online(),
+        pageInFlight: pageInFlight(),
+        accumulatedLength: accumulated().length,
+        sectionError: sectionError() !== null,
+        detailCached: detailCached(),
+      }),
     }),
   );
 

@@ -1,7 +1,39 @@
 import { describe, expect, test } from "bun:test";
-import { bannerMessage, resolveBanner } from "../../src/pwa/status";
+import { bannerMessage, listOfflineMiss, resolveBanner } from "../../src/pwa/status";
+
+describe("listOfflineMiss", () => {
+  test("is false when cached detail is open despite section error", () => {
+    expect(
+      listOfflineMiss({
+        online: false,
+        pageInFlight: false,
+        accumulatedLength: 0,
+        sectionError: true,
+        detailCached: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("is true when offline with empty list and section error", () => {
+    expect(
+      listOfflineMiss({
+        online: false,
+        pageInFlight: false,
+        accumulatedLength: 0,
+        sectionError: true,
+        detailCached: false,
+      }),
+    ).toBe(true);
+  });
+});
 
 describe("resolveBanner", () => {
+  test("prefers offline-miss over hasCachedContent when offlineMiss is true", () => {
+    expect(
+      resolveBanner({ online: false, upstreamStale: true, hasCachedContent: true, offlineMiss: true }),
+    ).toBe("offline-miss");
+  });
+
   test("prefers offline-miss over other states", () => {
     expect(
       resolveBanner({ online: false, upstreamStale: true, hasCachedContent: false, offlineMiss: true }),
