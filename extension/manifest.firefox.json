@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "HNTerminal Write",
+  "version": "0.1.0",
+  "description": "Companion extension for in-app Hacker News writes from HNTerminal",
+  "permissions": ["cookies"],
+  "host_permissions": ["https://news.ycombinator.com/*"],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "externally_connectable": {
+    "matches": [
+      "http://localhost:5173/*",
+      "https://terminal.hnmax.app/*"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "hnterminal-write@hnmax.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "hnterminal-write-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "build:chrome": "mkdir -p dist/chrome && bun build src/background.ts --outfile dist/chrome/background.js --target browser --format esm && cp manifest.chrome.json dist/chrome/manifest.json",
+    "build:firefox": "mkdir -p dist/firefox && bun build src/background.ts --outfile dist/firefox/background.js --target browser --format esm && cp manifest.firefox.json dist/firefox/manifest.json"
+  },
+  "dependencies": {
+    "webextension-polyfill": "^0.12.0"
+  },
+  "devDependencies": {
+  }
+}
