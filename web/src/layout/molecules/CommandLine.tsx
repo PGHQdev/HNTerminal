@@ -21,8 +21,10 @@ export function CommandLine(props: {
     });
   });
 
+  const multiline = () => props.status.includes("\n");
+
   return (
-    <footer class="cmdline">
+    <footer class="cmdline" classList={{ "cmdline--multiline": multiline() }}>
       <div class="cmdline-status" role="status" aria-live="polite">
         {props.status}
       </div>

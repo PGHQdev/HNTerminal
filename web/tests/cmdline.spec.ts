@@ -37,16 +37,22 @@ test("section new command selects New tab", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "New" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("question mark shows help with search", async ({ page }) => {
+test("question mark shows full help text", async ({ page }) => {
   await page.keyboard.press("/");
   await page.keyboard.press("?");
-  await expect(page.locator(".cmdline-status")).toContainText("search");
+  const status = page.locator(".cmdline-status");
+  await expect(status).toContainText("search");
+  await expect(status).toContainText("(stub) layout picker");
+  await expect(status).toContainText("(stub) rising toggle");
 });
 
-test("help command shows help with search", async ({ page }) => {
+test("help command shows full help text", async ({ page }) => {
   const input = page.locator("input.cmdline-input");
   await page.keyboard.press("/");
   await input.fill("help");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".cmdline-status")).toContainText("search");
+  const status = page.locator(".cmdline-status");
+  await expect(status).toContainText("search");
+  await expect(status).toContainText("(stub) layout picker");
+  await expect(status).toContainText("(stub) rising toggle");
 });
