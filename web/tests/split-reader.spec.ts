@@ -323,4 +323,10 @@ test("pane content with long unbreakable strings never moves the divider", async
 
   const widthAfter = await page.locator(".psr-list").evaluate((el) => el.getBoundingClientRect().width);
   expect(widthAfter).toBe(widthBefore);
+
+  // The whole document must never gain a horizontal scrollbar from pane content.
+  const overflow = await page.evaluate(
+    () => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });
