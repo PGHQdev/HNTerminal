@@ -52,7 +52,7 @@ func TestItemHandlerReturnsSanitizedDetailAndStableNotFound(t *testing.T) {
 	algoliaBase = srv.URL
 
 	r := chi.NewRouter()
-	r.Get("/api/item/{id}", itemHandler(nil))
+	r.Get("/api/item/{id}", itemHandler((*cache)(nil), nil, nil))
 	response := httptest.NewRecorder()
 	r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/item/42", nil))
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "script") || strings.Contains(response.Body.String(), "onclick") || strings.Contains(response.Body.String(), "javascript:") {

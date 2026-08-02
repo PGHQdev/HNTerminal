@@ -61,11 +61,17 @@ func main() {
 	// 120/min refills at 2/s, which outpaces any human tab-hopping.
 	sectionLimit := newRateLimiter(sectionRatePerMinute, sectionRateBurst)
 	itemLimit := newRateLimiter(30, 6)
+	searchLimit := newRateLimiter(30, 6)
 	faviconLimit := newRateLimiter(120, 20)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/topics/{section}", topicHandler(db, c, memory))
-	r.With(rateLimitMiddleware(itemLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/item/{id}", itemHandler(c))
-	r.With(rateLimitMiddleware(itemLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
+	// /api/item/{id} rate-limits cache misses only (ADR-0007): the limiter is
+	// applied inside itemHandler after the Redis cache check, so cached reads
+	// are free and only upstream Algolia fetches consume a token.
+	r.Get("/api/item/{id}", itemHandler(c, itemLimit, func() { metrics.rateLimitRejects.Add(1) }))
+	// /api/search is uncached — every request is a real Algolia hit — so it
+	// keeps a dedicated middleware limiter separate from the item bucket.
+	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
 	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
 
 	srv := &http.Server{

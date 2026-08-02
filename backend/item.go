@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	xhtml "golang.org/x/net/html"
@@ -226,14 +227,49 @@ func commentsBounded(items []*algoliaItem, depth int, state *commentLimitState) 
 	return out
 }
 
-func itemHandler(c *cache) http.HandlerFunc {
+// itemCache is the subset of *cache that itemHandler needs. Letting tests
+// inject an in-memory cache without Redis keeps the miss-only rate-limit path
+// unit-testable. ADR-0004: cache is never the source of truth, so a nil cache
+// or miss is treated the same as "reassemble from upstream".
+type itemCache interface {
+	getItem(ctx context.Context, id int) []byte
+	setItem(ctx context.Context, id int, payload []byte)
+}
+
+// itemHandler serves a cached comment tree for free and spends a rate-limit
+// token only on a cache miss (ADR-0007). The limiter protects Algolia, not
+// Redis: a hit never reaches the token bucket; a miss consumes a token (429
+// when the bucket is empty) and then singleflights the upstream fetch as today.
+func itemHandler(c itemCache, l *rateLimiter, onReject func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		id, err := strconv.Atoi(chi.URLParam(req, "id"))
 		if err != nil || id <= 0 {
 			writeError(w, http.StatusBadRequest, "invalid_input", "item id must be a positive integer")
 			return
 		}
+		// Fast path: a cache hit costs no token and no upstream work.
+		if b := c.getItem(req.Context(), id); b != nil {
+			var detail ItemDetail
+			if json.Unmarshal(b, &detail) == nil {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(&detail)
+				return
+			}
+		}
+		// Cache miss: protect Algolia before doing any upstream work.
+		if l != nil && !l.allow(requestClientKey(req), time.Now()) {
+			log.Printf("event=rate_limit_reject")
+			if onReject != nil {
+				onReject()
+			}
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again later")
+			return
+		}
 		value, err, _ := itemFlights.Do(strconv.Itoa(id), func() (any, error) {
+			// Re-check the cache inside the singleflight: a concurrent miss may
+			// have just filled it, so serve the fresh value and skip a redundant
+			// fetch rather than hitting Algolia twice.
 			if b := c.getItem(req.Context(), id); b != nil {
 				var detail ItemDetail
 				if json.Unmarshal(b, &detail) == nil {
@@ -252,7 +288,7 @@ func itemHandler(c *cache) http.HandlerFunc {
 	}
 }
 
-func assembleItem(ctx context.Context, c *cache, id int) (ItemDetail, error) {
+func assembleItem(ctx context.Context, c itemCache, id int) (ItemDetail, error) {
 	it, err := fetchAlgoliaItem(ctx, id)
 	if err != nil {
 		return ItemDetail{}, err
