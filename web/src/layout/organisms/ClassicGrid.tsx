@@ -90,7 +90,7 @@ export function ClassicGrid(props: {
           class="scroll"
           tabindex="0"
           role="listbox"
-          aria-label="Stories — j/k to move, a to open, [ ] to switch section"
+          aria-label="Stories — j/k to move, a or Enter or double-click to open comments, [ ] to switch section"
           style={{ "--row-h": `${ROW_H}px` }}
         >
           <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
@@ -109,6 +109,7 @@ export function ClassicGrid(props: {
                           aria-selected={vi.index === props.cursor}
                           classList={{ selected: vi.index === props.cursor }}
                           onClick={() => props.onCursor(vi.index)}
+                          onDblClick={() => props.onOpen(story())}
                           style={{
                             transform: `translateY(${vi.start}px)`,
                             "--w": String(weight(story().score)),

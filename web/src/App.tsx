@@ -344,7 +344,8 @@ export function App() {
         move(-1);
         break;
       case "a":
-      case "o": {
+      case "o":
+      case "Enter": {
         const s = rows()[cursor()];
         if (s) setSelected(s);
         break;

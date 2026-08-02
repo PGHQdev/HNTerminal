@@ -159,11 +159,15 @@
   color: var(--theme-link);
   background: none;
   border: 0;
+  border-bottom: 1px dotted color-mix(in srgb, var(--theme-link) 55%, transparent);
   cursor: pointer;
+  text-decoration: none;
 }
 
-.cmt:hover {
-  text-decoration: underline;
+.cmt:hover,
+.cmt:focus-visible {
+  border-bottom-style: solid;
+  color: var(--theme-fg);
 }
 
 .classic-grid {

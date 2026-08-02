@@ -78,7 +78,7 @@ export function SearchResults(props: {
         class="scroll search-scroll"
         tabindex="0"
         role="listbox"
-        aria-label="Search results — j/k to move, a to open"
+        aria-label="Search results — j/k to move, a or Enter or double-click to open"
         style={{ "--row-h": `${ROW_H}px` }}
       >
         <div class="rows" style={{ height: `${virt.getTotalSize()}px` }}>
@@ -97,6 +97,7 @@ export function SearchResults(props: {
                         aria-selected={vi.index === props.cursor}
                         classList={{ selected: vi.index === props.cursor }}
                         onClick={() => props.onCursor(vi.index)}
+                        onDblClick={() => props.onOpen(h())}
                         style={{
                           transform: `translateY(${vi.start}px)`,
                           "--row-h": `${ROW_H}px`,
