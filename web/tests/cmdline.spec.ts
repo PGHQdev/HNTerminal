@@ -21,6 +21,17 @@ test("layout command opens the layout picker", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
 });
 
+test(":layout bogus reports an unknown-id status and leaves the layout untouched", async ({ page }) => {
+  const input = page.locator("input.cmdline-input");
+  const status = page.locator(".cmdline-status");
+  await page.keyboard.press("/");
+  await input.fill("layout bogus");
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("layout: unknown bogus");
+  // Classic-grid is the default; an unknown id must not flip it.
+  await expect(page.locator("html")).toHaveAttribute("data-layout", "classic-grid");
+});
+
 test("new command selects New tab", async ({ page }) => {
   const input = page.locator("input.cmdline-input");
   await page.keyboard.press("/");
