@@ -27,15 +27,22 @@ import (
 // entries: MiniLM is a sentence-similarity model, and headline-shaped
 // prototypes separated the labelled sample far better than keyword lists did.
 var prototypeBlurbs = []struct{ tag, blurb string }{
-	{"ai", "Machine learning research: a new neural network model beats the benchmark, and large language models learn to use tools."},
-	{"business", "Business news: the startup raised a funding round, the company was acquired, and quarterly revenue grew."},
-	{"databases", "Database engineering: the SQL query planner picks a better index, and the storage engine handles concurrent transactions."},
-	{"hardware", "Computer hardware: a new processor and GPU are built on a smaller semiconductor process for laptops and embedded boards."},
+	{"machine-learning", "A new neural network architecture achieves state-of-the-art results on image classification, and researchers release a pretrained model and dataset for the community."},
+	{"llm", "Large language models keep getting better: GPT-4 and Claude can now use tools, write code, and answer complex questions with retrieval augmented generation."},
+	{"javascript", "JavaScript and TypeScript: a new framework ships, the runtime adds a feature, and the bundler compiles the project faster than ever before."},
+	{"python", "Python: the language adds a new feature, a popular library releases a major version, and pip resolves dependencies in a fresh project."},
+	{"rust", "Rust: the borrow checker catches a memory bug at compile time, cargo builds the project, and the ecosystem grows with new crates."},
+	{"golang", "Go: the compiler produces a fast binary, goroutines handle concurrent requests, and the standard library keeps the toolchain simple."},
+	{"compilers", "Compiler and programming language design: a new JIT compiles the hot path, the type system catches errors at compile time, and the language server provides editor completions."},
+	{"devops", "Devops and infrastructure: deploying a containerised application on Kubernetes with CI/CD pipelines, monitoring with Prometheus, and orchestrating microservices in the cloud."},
+	{"startups", "Startups and venture capital: a Y Combinator company raises a seed round, launches its product, and grows revenue month over month."},
+	{"business", "Business and big tech: a company reports quarterly earnings, announces an acquisition, and faces regulatory scrutiny over market power."},
+	{"databases", "Database engineering: the SQL query planner picks a better index, and the storage engine handles concurrent transactions at scale."},
+	{"hardware", "Computer hardware: a new processor and GPU are built on a smaller semiconductor process for laptops, servers, and embedded boards."},
+	{"security", "Computer security: attackers exploit a vulnerability, leak private data, and defenders patch the bug and improve encryption and authentication."},
 	{"open-source", "Open source: a maintainer releases a new version of a free software project under a permissive licence on a public repository."},
-	{"policy", "Public policy: the government passes a new law, regulators open an antitrust case, and the court rules on it."},
-	{"programming", "Software development: writing a compiler, learning a programming language, refactoring code, and debugging a tricky bug."},
-	{"science", "Scientific research: physicists, biologists, and astronomers publish a study with new measurements and experimental results."},
-	{"security", "Computer security: attackers exploit a vulnerability, leak private data, and defenders patch the bug and improve encryption."},
+	{"policy", "Public policy: the government passes a new law, regulators open an antitrust case, and the court rules on data protection and copyright."},
+	{"science", "Scientific research: physicists, biologists, and astronomers publish a study with new measurements and experimental results in their field."},
 }
 
 func main() {

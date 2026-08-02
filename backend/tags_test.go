@@ -6,8 +6,8 @@ import (
 )
 
 func TestInferTagsUsesTitleAndText(t *testing.T) {
-	got := inferTags("A Rust compiler", "An open-source project for SQLite security")
-	want := []string{"databases", "open-source", "programming", "security"}
+	got := inferTags("A Rust compiler", "An open-source project for SQLite")
+	want := []string{"compilers", "databases", "open-source", "rust"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("inferTags() = %v, want %v", got, want)
 	}
@@ -33,6 +33,42 @@ func TestStoryTagsAreReplacedOnEachPoll(t *testing.T) {
 	}
 }
 
+func TestInferTagsAiSplit(t *testing.T) {
+	tests := []struct {
+		title string
+		tags  []string
+	}{
+		{"A new neural network architecture beats benchmarks", []string{"machine-learning"}},
+		{"GPT-4 and Claude can now use tools", []string{"llm"}},
+		{"Training large language models with RLHF", []string{"llm", "machine-learning"}},
+	}
+	for _, tt := range tests {
+		got := inferTags(tt.title, "")
+		if !reflect.DeepEqual(got, tt.tags) {
+			t.Errorf("inferTags(%q) = %v, want %v", tt.title, got, tt.tags)
+		}
+	}
+}
+
+func TestInferTagsLanguageSplit(t *testing.T) {
+	tests := []struct {
+		title string
+		tags  []string
+	}{
+		{"TypeScript 5.7 released", []string{"javascript"}},
+		{"Python 3.14 adds new features", []string{"python"}},
+		{"Rust ownership explained", []string{"rust"}},
+		{"Golang generics: a practical guide", []string{"golang"}},
+		{"A new JIT compiler for Lua", []string{"compilers"}},
+	}
+	for _, tt := range tests {
+		got := inferTags(tt.title, "")
+		if !reflect.DeepEqual(got, tt.tags) {
+			t.Errorf("inferTags(%q) = %v, want %v", tt.title, got, tt.tags)
+		}
+	}
+}
+
 func TestClassifyStorySkipsSemanticWhenCheapTagsHit(t *testing.T) {
 	calls := 0
 	emb := stubEmbedder{fn: func(string) ([]float32, error) {
@@ -52,15 +88,15 @@ func TestClassifyStoryUsesSemanticWhenCheapTagsMiss(t *testing.T) {
 	savedProtos := tagPrototypes
 	defer func() { tagPrototypes = savedProtos }()
 	tagPrototypes = map[string][]float32{
-		"ai": {1, 0, 0},
+		"machine-learning": {1, 0, 0},
 	}
 	text := "zzzz unrelated headline"
 	emb := stubEmbedder{vecs: map[string][]float32{
 		text: {1, 0, 0},
 	}}
 	got := classifyStory(text, "", "https://example.com/x", emb)
-	if !reflect.DeepEqual(got, []string{"ai"}) {
-		t.Fatalf("got %v want [ai]", got)
+	if !reflect.DeepEqual(got, []string{"machine-learning"}) {
+		t.Fatalf("got %v want [machine-learning]", got)
 	}
 }
 

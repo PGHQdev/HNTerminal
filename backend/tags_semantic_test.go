@@ -46,9 +46,9 @@ func TestClassifyInputJoinsAndTruncates(t *testing.T) {
 
 func TestSemanticTagsThresholdAndCap(t *testing.T) {
 	proto := map[string][]float32{
-		"ai":          {1, 0, 0},
-		"security":    {0, 1, 0},
-		"programming": {0, 0, 1},
+		"machine-learning": {1, 0, 0},
+		"security":         {0, 1, 0},
+		"javascript":       {0, 0, 1},
 	}
 	emb := stubEmbedder{vecs: map[string][]float32{
 		"llm jailbreak tools": {0.9, 0.8, 0},
@@ -57,14 +57,14 @@ func TestSemanticTagsThresholdAndCap(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %v", got)
 	}
-	if !reflect.DeepEqual(got, []string{"ai", "security"}) {
-		t.Fatalf("got %v, want [ai security]", got)
+	if !reflect.DeepEqual(got, []string{"machine-learning", "security"}) {
+		t.Fatalf("got %v, want [machine-learning security]", got)
 	}
 }
 
 func TestSemanticTagsBelowThreshold(t *testing.T) {
 	proto := map[string][]float32{
-		"ai": {1, 0, 0},
+		"machine-learning": {1, 0, 0},
 	}
 	emb := stubEmbedder{vecs: map[string][]float32{
 		"garden update": {0.1, 0.9, 0},
@@ -76,22 +76,22 @@ func TestSemanticTagsBelowThreshold(t *testing.T) {
 }
 
 func TestSemanticTagsNilEmbedder(t *testing.T) {
-	proto := map[string][]float32{"ai": {1, 0, 0}}
-	if got := semanticTags("ai news", "", nil, proto); got != nil {
+	proto := map[string][]float32{"machine-learning": {1, 0, 0}}
+	if got := semanticTags("ml news", "", nil, proto); got != nil {
 		t.Fatalf("got %v, want nil", got)
 	}
 }
 
 func TestSemanticTagsSkipsOther(t *testing.T) {
 	proto := map[string][]float32{
-		"other": {1, 0, 0},
-		"ai":    {1, 0, 0},
+		"other":             {1, 0, 0},
+		"machine-learning": {1, 0, 0},
 	}
 	emb := stubEmbedder{vecs: map[string][]float32{
 		"story": {1, 0, 0},
 	}}
 	got := semanticTags("story", "", emb, proto)
-	if !reflect.DeepEqual(got, []string{"ai"}) {
+	if !reflect.DeepEqual(got, []string{"machine-learning"}) {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -99,7 +99,7 @@ func TestSemanticTagsSkipsOther(t *testing.T) {
 func TestLoadTagPrototypes(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tag_prototypes.json")
-	if err := os.WriteFile(path, []byte(`{"ai":[1,0,0],"security":[0,1,0]}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"machine-learning":[1,0,0],"security":[0,1,0]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got, err := loadTagPrototypes(path)
@@ -107,8 +107,8 @@ func TestLoadTagPrototypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][]float32{
-		"ai":       {1, 0, 0},
-		"security": {0, 1, 0},
+		"machine-learning": {1, 0, 0},
+		"security":         {0, 1, 0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
@@ -119,8 +119,8 @@ func TestClassifyStoryWithSemantic(t *testing.T) {
 	savedProtos := tagPrototypes
 	defer func() { tagPrototypes = savedProtos }()
 	tagPrototypes = map[string][]float32{
-		"ai":       {1, 0, 0},
-		"security": {0, 1, 0},
+		"machine-learning": {1, 0, 0},
+		"security":         {0, 1, 0},
 	}
 	// Must miss domain + keyword shortcuts so the semantic pass runs.
 	text := "zzzz unrelated jailbreak tooling"
@@ -128,7 +128,7 @@ func TestClassifyStoryWithSemantic(t *testing.T) {
 		text: {0.9, 0.8, 0},
 	}}
 	got := classifyStory(text, "", "https://example.com/x", emb)
-	want := []string{"ai", "security"}
+	want := []string{"machine-learning", "security"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}

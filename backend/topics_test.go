@@ -19,7 +19,12 @@ func TestTopicCountsAreScopedToSectionStories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []TopicCount{{Tag: "programming", Count: 2}, {Tag: "databases", Count: 1}, {Tag: "security", Count: 1}}
+	want := []TopicCount{
+		{Tag: "rust", Count: 2},
+		{Tag: "compilers", Count: 1},
+		{Tag: "databases", Count: 1},
+		{Tag: "security", Count: 1},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("topicCounts() = %#v, want %#v", got, want)
 	}

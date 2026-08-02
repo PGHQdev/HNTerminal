@@ -8,19 +8,40 @@ import (
 // tagRules is deliberately small and explicit. It makes tag assignment
 // predictable and free; a model is only warranted after real tag misses show
 // that this vocabulary is insufficient.
+//
+// Tags are ordered so earlier rules don't shadow later ones — a story can
+// match multiple tags.
 var tagRules = []struct {
 	tag      string
 	keywords []string
 }{
-	{"ai", []string{"artificial intelligence", "machine learning", "large language model", "generative ai", "chatgpt", "claude", " llm"}},
-	{"business", []string{"startup", "funding", "acquisition", "venture capital", "earnings"}},
-	{"databases", []string{"database", "postgres", "postgresql", "sqlite", "mysql", " sql"}},
-	{"hardware", []string{"hardware", " cpu", " gpu", "chip", "semiconductor", "embedded"}},
-	{"open-source", []string{"open source", "open-source", "github", "gitlab"}},
-	{"policy", []string{"government", "regulation", "legislation", "election", "antitrust"}},
-	{"programming", []string{"programming", "compiler", "javascript", "typescript", "python", "golang", "rust", "c++"}},
-	{"science", []string{"science", "physics", "biology", "mathematics", "climate", "space"}},
-	{"security", []string{"security", "vulnerability", "cve-", "exploit", "malware", "encryption", "privacy"}},
+	// AI — split into ML research and LLM/GPT-specific
+	{"machine-learning", []string{"machine learning", "neural network", "deep learning", "reinforcement learning", "transformer model", "computer vision", "natural language processing", "gradient descent", "backpropagation", "dataset", "embedding", "stable diffusion", "diffusion model", "gan", "generative adversarial", "rlhf"}},
+	{"llm", []string{"large language model", "large language models", "llm", "generative ai", "chatgpt", "gpt-4", "gpt4", "claude", "gemini", "copilot", "prompt engineering", "rag", "retrieval augmented", "fine-tuning", "openai", "anthropic", "mistral", "llama"}},
+
+	// Programming languages — split out from the old broad "programming" bucket
+	{"javascript", []string{"javascript", "typescript", "node.js", "nodejs", "deno", "bun", "react", "vue", "svelte", "angular", "npm", "yarn", "webpack", "vite", "esbuild", "ecmascript", "tc39"}},
+	{"python", []string{"python", "django", "flask", "fastapi", "pypi", "pip", "cpython", "pandas", "numpy", "jupyter", "asyncio"}},
+	{"rust", []string{"rust", "cargo", "rustc", "rust-lang", "wasm", "webassembly"}},
+	{"golang", []string{"golang", "go programming", "go language", " go ", "\"go\""}},
+	{"compilers", []string{"compiler", "interpreter", "programming language design", "language server", "lsp", "llvm", "parser", "type system", "formal verification", "static analysis", "jit", "just-in-time"}},
+
+	// Infrastructure & devops
+	{"devops", []string{"kubernetes", "k8s", "docker", "terraform", "ansible", "ci/cd", "continuous integration", "continuous deployment", "github actions", "jenkins", "cloud", "aws", "gcp", "azure", "serverless", "microservice", "grpc", "prometheus", "observability"}},
+
+	// Startups vs broader business
+	{"startups", []string{"startup", "venture capital", "venture funding", "seed round", "series a", "series b", "y combinator", "yc ", "accelerator", "pivot", "bootstrapped"}},
+	{"business", []string{"business", "acquisition", "earnings", "revenue", "profit", "market cap", "valuation", "ipo", "quarterly", "layoff", "hiring freeze"}},
+
+	// Keep existing focused categories
+	{"databases", []string{"database", "postgres", "postgresql", "sqlite", "mysql", "sql", "nosql", "redis", "duckdb", "clickhouse"}},
+	{"hardware", []string{"hardware", "cpu", "gpu", "chip", "semiconductor", "embedded", "fpga", "risc-v", "arm", "processor", "microcontroller", "soc"}},
+	{"security", []string{"security", "vulnerability", "cve-", "exploit", "malware", "encryption", "privacy", "zero-day", "ransomware", "supply chain attack", "authentication", "authorization", "hacking"}},
+	{"open-source", []string{"open source", "open-source", "github", "gitlab", "mit license", "gpl", "apache license", "source available"}},
+	{"policy", []string{"government", "regulation", "legislation", "election", "antitrust", "copyright", "section 230", "data protection", "gdpr", "net neutrality", "supreme court", "congress"}},
+
+	// Science
+	{"science", []string{"science", "physics", "biology", "mathematics", "climate", "space", "nasa", "research paper", "study finds", "scientists", "chemistry", "astronomy"}},
 }
 
 // inferTags classifies the HN title and body with a controlled taxonomy. Tags
