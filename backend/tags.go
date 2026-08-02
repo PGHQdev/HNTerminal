@@ -55,8 +55,8 @@ func classifyStory(title, text, url string, emb Embedder) []string {
 		}
 	}
 	add(domainTags(hostname(url)))
-	if emb != nil {
-		add(semanticTags(title, text, emb))
+	if emb != nil && len(tagPrototypes) > 0 {
+		add(semanticTags(title, text, emb, tagPrototypes))
 	}
 	add(inferTags(title, text))
 	if len(tags) == 0 {
