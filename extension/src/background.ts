@@ -2,6 +2,8 @@ import browser from "webextension-polyfill";
 import { isAllowedSender } from "./allowlist";
 import { hnGet, hnPost } from "./hn/fetch";
 import { withWriteLock } from "./hn/mutex";
+import { deleteComment } from "./hn/delete";
+import { editComment } from "./hn/edit";
 import { reply } from "./hn/reply";
 import { getSessionStatus } from "./hn/session";
 import { submit, SUBMIT_VALIDATION_MESSAGE } from "./hn/submit";
@@ -21,6 +23,11 @@ function parseParentId(req: HnWriteRequest): number | null {
 }
 
 function parseReplyText(req: HnWriteRequest): string | null {
+  const text = req.payload?.text;
+  return typeof text === "string" ? text : null;
+}
+
+function parseEditText(req: HnWriteRequest): string | null {
   const text = req.payload?.text;
   return typeof text === "string" ? text : null;
 }
@@ -65,6 +72,33 @@ function parseSubmitPayload(req: HnWriteRequest): {
     ...(typeof url === "string" ? { url } : {}),
     ...(typeof text === "string" ? { text } : {}),
   };
+}
+
+async function handleEditComment(req: HnWriteRequest): Promise<HnWriteResponse> {
+  const base = { v: 1 as const, requestId: req.requestId };
+  const itemId = parseItemId(req);
+  const text = parseEditText(req);
+  if (itemId === null || text === null) {
+    return { ...base, ok: false, code: "unsupported" };
+  }
+  return editComment(itemId, text, {
+    get: hnGet,
+    post: hnPost,
+    requestId: req.requestId,
+  });
+}
+
+async function handleDeleteComment(req: HnWriteRequest): Promise<HnWriteResponse> {
+  const base = { v: 1 as const, requestId: req.requestId };
+  const itemId = parseItemId(req);
+  if (itemId === null) {
+    return { ...base, ok: false, code: "unsupported" };
+  }
+  return deleteComment(itemId, {
+    get: hnGet,
+    post: hnPost,
+    requestId: req.requestId,
+  });
 }
 
 async function handleSubmit(req: HnWriteRequest): Promise<HnWriteResponse> {
@@ -116,6 +150,10 @@ export async function handleRequest(
       return withWriteLock(() => handleReply(req));
     case "submit":
       return withWriteLock(() => handleSubmit(req));
+    case "editComment":
+      return withWriteLock(() => handleEditComment(req));
+    case "deleteComment":
+      return withWriteLock(() => handleDeleteComment(req));
     default:
       return { ...base, ok: false, code: "unsupported" };
   }
