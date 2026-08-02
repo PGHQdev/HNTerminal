@@ -52,15 +52,18 @@ func TestSectionHandlerColdCacheReassembles(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}
-	var got []Story
+	var got SectionPage
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(got) != len(ids) {
-		t.Fatalf("got %d stories, want %d", len(got), len(ids))
+	if got.Page != 0 || got.PageSize != pageSize || got.Total != len(ids) || got.TotalPages != 1 || got.HasMore {
+		t.Fatalf("envelope meta = %+v", got)
+	}
+	if len(got.Stories) != len(ids) {
+		t.Fatalf("got %d stories, want %d", len(got.Stories), len(ids))
 	}
 	// descendants/score = (id*5)/(id*10) = 0.5 for every story: enrichment ran.
-	for _, s := range got {
+	for _, s := range got.Stories {
 		if s.Controversy != 0.5 {
 			t.Errorf("id %d: controversy %v, want 0.5 (enrichment missing on cold path)", s.ID, s.Controversy)
 		}

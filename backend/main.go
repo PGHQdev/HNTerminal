@@ -17,8 +17,6 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-const frontPageDepth = 100
-
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(runHealthcheck())
@@ -36,7 +34,7 @@ func main() {
 	defer c.close()
 	status := &pollStatus{}
 	memory := newSectionMemory()
-	p := &poller{db: db, cache: c, interval: pollInterval(), depth: frontPageDepth, status: status, memory: memory}
+	p := &poller{db: db, cache: c, interval: pollInterval(), depth: maxDepth, status: status, memory: memory}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -151,9 +149,14 @@ func sectionHandler(db *sql.DB, c *cache, memories ...*sectionMemory) http.Handl
 			writeError(w, http.StatusNotFound, "not_found", "unknown section")
 			return
 		}
+		page, ok := sectionPageParam(req)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_input", "request was invalid")
+			return
+		}
 		if b := c.getSection(req.Context(), sec.Key); b != nil {
 			memory.set(sec.Key, b)
-			writeJSON(w, b, false)
+			writeSectionPage(w, b, page)
 			return
 		}
 		value, err, _ := sectionFlights.Do(sec.Key, func() (any, error) {
@@ -173,23 +176,48 @@ func sectionHandler(db *sql.DB, c *cache, memories ...*sectionMemory) http.Handl
 				metrics.staleResponses.Add(1)
 				log.Printf("event=stale_section section=%s", sec.Key)
 				w.Header().Set("X-HNTerminal-Stale", "true")
-				writeJSON(w, stale, true)
+				writeSectionPage(w, stale, page)
 				return
 			}
 			writeUpstreamError(w, err, "story data is temporarily unavailable")
 			return
 		}
-		writeJSON(w, value.([]byte), false)
+		writeSectionPage(w, value.([]byte), page)
 	}
 }
 
-func writeJSON(w http.ResponseWriter, payload []byte, _ bool) {
+func sectionPageParam(req *http.Request) (int, bool) {
+	page := 0
+	if raw := req.URL.Query().Get("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		page = n
+	}
+	if page >= maxPages {
+		return 0, false
+	}
+	return page, true
+}
+
+func writeSectionPage(w http.ResponseWriter, payload []byte, page int) {
+	var stories []Story
+	if err := json.Unmarshal(payload, &stories); err != nil {
+		writeError(w, http.StatusInternalServerError, "invalid_payload", "stored section data is invalid")
+		return
+	}
+	result, err := paginateStories(stories, page)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_input", "request was invalid")
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(payload)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func buildSection(ctx context.Context, db *sql.DB, sec Section, now int64) ([]byte, error) {
-	stories, err := assembleSection(ctx, sec.List, frontPageDepth)
+	stories, err := assembleSection(ctx, sec.List, maxDepth)
 	if err != nil {
 		return nil, err
 	}
