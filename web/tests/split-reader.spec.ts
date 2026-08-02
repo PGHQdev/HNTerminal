@@ -292,3 +292,35 @@ test("selection carries across layout switches (ticket 06 gap-filler)", async ({
   await expect(page.locator(".row.selected .title").first()).toHaveText(classicSelected ?? "");
   await expect(page.locator("html")).toHaveAttribute("data-layout", "classic-grid");
 });
+
+test("pane content with long unbreakable strings never moves the divider", async ({ page }) => {
+  const stories = await stubCommon(page);
+  // Story 3's thread carries the worst offenders: a bare URL and a wide <pre>.
+  const evilDetail = itemDetailFor(stories[2].id);
+  evilDetail.comments = [
+    {
+      id: 999_001,
+      by: "breaker",
+      text: `<p>https://example.com/${"a".repeat(400)}</p><pre>${"x".repeat(500)}</pre>`,
+      time: 1_800_000_000,
+      children: [],
+    },
+  ];
+  await page.route(`**/api/item/${stories[2].id}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(evilDetail) }),
+  );
+
+  await page.goto("/");
+  await expect(page.locator(".row").first()).toBeVisible();
+  await switchToSplitReader(page);
+  await expect(page.locator(".psr-scroller")).toContainText("Thread body for story", { timeout: 5_000 });
+
+  const widthBefore = await page.locator(".psr-list").evaluate((el) => el.getBoundingClientRect().width);
+
+  await page.keyboard.press("j");
+  await page.keyboard.press("j"); // cursor onto story 3, the evil thread
+  await expect(page.locator(".psr-scroller")).toContainText("aaaa", { timeout: 5_000 });
+
+  const widthAfter = await page.locator(".psr-list").evaluate((el) => el.getBoundingClientRect().width);
+  expect(widthAfter).toBe(widthBefore);
+});

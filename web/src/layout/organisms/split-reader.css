@@ -5,13 +5,22 @@
 
 .psr {
   display: grid;
-  grid-template-columns: minmax(380px, 5fr) 6fr;
+  grid-template-columns: minmax(380px, 5fr) minmax(0, 6fr);
   gap: 0;
   height: 100%;
   min-height: 0;
   flex: 1;
   border-top: 1px solid var(--theme-rule);
   font-size: 13px;
+}
+
+/* Grid tracks default to min-width:auto, so a long unbreakable token in the
+   pane (a bare URL, a <pre> line) would stretch the 6fr track and squash the
+   list — the divider then jumps with whatever story is selected. Pin both
+   tracks to explicit minimums and let pane content wrap/scroll instead. */
+.psr-list,
+.psr-pane {
+  min-width: 0;
 }
 
 /* ── list side ── */
@@ -86,9 +95,21 @@
 
 .psr-scroller {
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
   min-height: 0;
+  min-width: 0;
   padding: 0.75ch 1.5ch 4ch;
+}
+
+/* Long URLs and pre blocks wrap/scroll rather than stretch the track. */
+.psr-scroller a {
+  overflow-wrap: anywhere;
+}
+
+.psr-scroller pre {
+  overflow-x: auto;
+  white-space: pre;
 }
 
 .psr-empty { color: var(--theme-muted); padding: 1ch 0; }
