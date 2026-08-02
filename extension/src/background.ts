@@ -4,6 +4,7 @@ import { hnGet, hnPost } from "./hn/fetch";
 import { withWriteLock } from "./hn/mutex";
 import { reply } from "./hn/reply";
 import { getSessionStatus } from "./hn/session";
+import { submit, SUBMIT_VALIDATION_MESSAGE } from "./hn/submit";
 import { vote } from "./hn/vote";
 import type { HnWriteRequest, HnWriteResponse } from "./protocol";
 
@@ -50,6 +51,40 @@ async function handleReply(req: HnWriteRequest): Promise<HnWriteResponse> {
   });
 }
 
+function parseSubmitPayload(req: HnWriteRequest): {
+  title: string;
+  url?: string;
+  text?: string;
+} | null {
+  const title = req.payload?.title;
+  if (typeof title !== "string") return null;
+  const url = req.payload?.url;
+  const text = req.payload?.text;
+  return {
+    title,
+    ...(typeof url === "string" ? { url } : {}),
+    ...(typeof text === "string" ? { text } : {}),
+  };
+}
+
+async function handleSubmit(req: HnWriteRequest): Promise<HnWriteResponse> {
+  const base = { v: 1 as const, requestId: req.requestId };
+  const payload = parseSubmitPayload(req);
+  if (payload === null) {
+    return {
+      ...base,
+      ok: false,
+      code: "unsupported",
+      message: SUBMIT_VALIDATION_MESSAGE,
+    };
+  }
+  return submit(payload, {
+    get: hnGet,
+    post: hnPost,
+    requestId: req.requestId,
+  });
+}
+
 export async function handleRequest(
   req: HnWriteRequest,
   senderOrigin: string | undefined,
@@ -79,6 +114,8 @@ export async function handleRequest(
       return withWriteLock(() => handleVote(req, "un"));
     case "reply":
       return withWriteLock(() => handleReply(req));
+    case "submit":
+      return withWriteLock(() => handleSubmit(req));
     default:
       return { ...base, ok: false, code: "unsupported" };
   }
