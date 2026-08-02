@@ -11,6 +11,9 @@ RUN HNTERMINAL_EMBED_MODEL=/assets/embeddings/hf sh scripts/fetch-embed-model.sh
 FROM golang:1.25.6-alpine AS build
 WORKDIR /app
 COPY go.mod go.sum ./
+# go.mod replaces go-sentex with ./third_party/go-sentex, so `go mod download`
+# reads that module's go.mod — it must be copied before the download step.
+COPY third_party ./third_party
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /hnterminal .
