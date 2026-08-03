@@ -51,7 +51,7 @@ import { parseAndDispatch, helpText } from "./commands/dispatch";
 import { WriteBar } from "./layout/molecules/WriteBar";
 import { EditForm } from "./layout/molecules/EditForm";
 import { ReplyForm } from "./layout/molecules/ReplyForm";
-import { createHnWriteClient } from "./hnWrite/client";
+import { createHnWriteClient, WRITE_FEATURE_ENABLED } from "./hnWrite/client";
 import { runWriteAction } from "./hnWrite/actions";
 import { detectTransport } from "./hnWrite/browserTransport";
 import {
@@ -938,13 +938,15 @@ function Detail(props: {
                 ×
               </Dialog.CloseButton>
             </div>
-            <WriteBar
-              itemId={props.story.id}
-              onStatus={props.onStatus}
-              onSession={(state) => {
-                setUsername(state.kind === "connected" ? state.username : null);
-              }}
-            />
+            <Show when={WRITE_FEATURE_ENABLED}>
+          <WriteBar
+            itemId={props.story.id}
+            onStatus={props.onStatus}
+            onSession={(state) => {
+              setUsername(state.kind === "connected" ? state.username : null);
+            }}
+          />
+        </Show>
 
             <Show when={detail()}>
               {(d) => (
@@ -1029,33 +1031,35 @@ function CommentNode(props: {
         </button>
         <span class="cby">{props.c.by}</span>
         <span class="cage muted">{fmtAge(props.c.time)}</span>
-        <button
-          type="button"
-          class="write-act"
-          disabled={pending()}
-          onClick={() => setReplyOpen((open) => !open)}
-        >
-          {replyOpen() ? "hide reply" : "reply"}
-        </button>
-        <Show when={showOwnActions()}>
+        <Show when={WRITE_FEATURE_ENABLED}>
           <button
             type="button"
             class="write-act"
             disabled={pending()}
-            onClick={() => setEditOpen((open) => !open)}
+            onClick={() => setReplyOpen((open) => !open)}
           >
-            {editOpen() ? "hide edit" : "edit"}
+            {replyOpen() ? "hide reply" : "reply"}
           </button>
-          <button
-            type="button"
-            class="write-act"
-            disabled={pending()}
-            onClick={() =>
-              act("deleteComment", { itemId: props.c.id }, hnDeleteConfirmUrl(props.c.id))
-            }
-          >
-            delete
-          </button>
+          <Show when={showOwnActions()}>
+            <button
+              type="button"
+              class="write-act"
+              disabled={pending()}
+              onClick={() => setEditOpen((open) => !open)}
+            >
+              {editOpen() ? "hide edit" : "edit"}
+            </button>
+            <button
+              type="button"
+              class="write-act"
+              disabled={pending()}
+              onClick={() =>
+                act("deleteComment", { itemId: props.c.id }, hnDeleteConfirmUrl(props.c.id))
+              }
+            >
+              delete
+            </button>
+          </Show>
         </Show>
         <Show when={collapsed() && kids().length > 0}>
           <span class="muted"> ({hidden()} hidden)</span>
@@ -1068,7 +1072,7 @@ function CommentNode(props: {
             renderSafeComment(el, props.c.text);
           }}
         />
-        <Show when={replyOpen()}>
+        <Show when={replyOpen() && WRITE_FEATURE_ENABLED}>
           <ReplyForm
             parentId={props.c.id}
             client={props.writeClient}
@@ -1076,7 +1080,7 @@ function CommentNode(props: {
             onClose={() => setReplyOpen(false)}
           />
         </Show>
-        <Show when={editOpen()}>
+        <Show when={editOpen() && WRITE_FEATURE_ENABLED}>
           <EditForm
             itemId={props.c.id}
             initialHtml={props.c.text}

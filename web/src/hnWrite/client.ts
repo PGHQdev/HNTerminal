@@ -1,5 +1,10 @@
 import type { HnWriteRequest, HnWriteResponse } from "./protocol";
 
+// Write actions depend on the HNWrite browser extension, which isn't published
+// yet. Gate all write-facing UI behind this flag; flip to true when the
+// extension ships.
+export const WRITE_FEATURE_ENABLED = false;
+
 export type HnWriteTransport = (req: HnWriteRequest) => Promise<HnWriteResponse>;
 
 function newRequestId(): string {
