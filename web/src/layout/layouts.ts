@@ -21,7 +21,7 @@ export type LayoutDefinition = {
   component: Component<LayoutProps>;
 };
 
-export const DEFAULT_LAYOUT: LayoutId = "classic-grid";
+export const DEFAULT_LAYOUT: LayoutId = "split-reader";
 
 export const LAYOUTS: readonly LayoutDefinition[] = [
   {

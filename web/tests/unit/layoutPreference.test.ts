@@ -19,9 +19,9 @@ function fakeStorage(initial: string | null = null) {
 }
 
 describe("layout registry", () => {
-  test("ships the two-layout roster with classic-grid default", () => {
+  test("ships the two-layout roster with split-reader default", () => {
     expect(LAYOUT_IDS).toEqual(["classic-grid", "split-reader"]);
-    expect(DEFAULT_LAYOUT).toBe("classic-grid");
+    expect(DEFAULT_LAYOUT).toBe("split-reader");
   });
 });
 
