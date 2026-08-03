@@ -1,18 +1,17 @@
 /**
- * PostHog analytics integration for HNTerminal.
+ * PostHog analytics for HNTerminal.
  *
- * Design:
- * - All env vars are optional. Without VITE_PUBLIC_POSTHOG_KEY, every function
- *   is a no-op and the bundle is tree-shake-friendly (single import).
- * - Opt-out via localStorage key "hnterminal:analytics" = "off".
- * - Respects navigator.globalPrivacyControl (GPC) and Do Not Track.
+ * - Optional: no VITE_PUBLIC_POSTHOG_KEY → every call is a no-op.
+ * - Opt-out: localStorage hnterminal:analytics=off, :analytics off, GPC, DNT.
+ * - Properties are snake_case for PostHog query consistency.
  */
 
 import posthog, { type PostHog } from "posthog-js";
 
 const POSTHOG_KEY = import.meta.env.VITE_PUBLIC_POSTHOG_KEY as string | undefined;
+/** Ingestion host (not the app UI). US cloud default. */
 const POSTHOG_HOST =
-  (import.meta.env.VITE_PUBLIC_POSTHOG_HOST as string | undefined) ?? "https://app.posthog.com";
+  (import.meta.env.VITE_PUBLIC_POSTHOG_HOST as string | undefined) ?? "https://us.i.posthog.com";
 const OPTOUT_KEY = "hnterminal:analytics";
 const DISABLED =
   import.meta.env.VITE_PUBLIC_POSTHOG_ENABLED === "false" || !POSTHOG_KEY;
@@ -21,7 +20,9 @@ let client: PostHog | null = null;
 
 function privacyOptedOut(): boolean {
   try {
-    if ((navigator as unknown as { globalPrivacyControl?: boolean }).globalPrivacyControl) return true;
+    if ((navigator as unknown as { globalPrivacyControl?: boolean }).globalPrivacyControl) {
+      return true;
+    }
     if (navigator.doNotTrack === "1") return true;
   } catch {
     // ignore
@@ -46,24 +47,16 @@ export function isAnalyticsEnabled(): boolean {
 
 /** Initialize PostHog. Safe to call multiple times (idempotent). */
 export function initAnalytics(): void {
-  if (client || DISABLED) return;
-  if (!POSTHOG_KEY) return;
+  if (client || DISABLED || !POSTHOG_KEY) return;
+  // Do not load the SDK at all when privacy signals or local opt-out say no.
+  if (privacyOptedOut() || userOptedOut()) return;
 
   try {
     posthog.init(POSTHOG_KEY, {
       api_host: POSTHOG_HOST,
-      // We persist distinct_id ourselves for cross-session identity.
       persistence: "localStorage",
-      // Disable automatic pageview — we fire our own with richer properties.
       capture_pageview: false,
-      // Respect privacy signals.
       respect_dnt: true,
-      // Opt out if requested before init.
-      loaded: (ph) => {
-        if (userOptedOut() || privacyOptedOut()) {
-          ph.opt_out_capturing();
-        }
-      },
     });
     client = posthog;
   } catch {
@@ -84,23 +77,33 @@ export function disposeAnalytics(): void {
 
 /** Toggle opt-out. Returns the new enabled state. */
 export function setAnalyticsOptOut(optOut: boolean): boolean {
-  const enabled = !optOut;
   try {
     localStorage.setItem(OPTOUT_KEY, optOut ? "off" : "on");
   } catch {
     // ignore
   }
-  if (client) {
-    if (optOut) {
-      client.opt_out_capturing();
-    } else {
+  if (optOut) {
+    if (client) {
+      try {
+        client.opt_out_capturing();
+      } catch {
+        // ignore
+      }
+    }
+    return false;
+  }
+  // Opting back in: init if we never loaded (privacy was on or first enable).
+  if (!client && !DISABLED && POSTHOG_KEY && !privacyOptedOut()) {
+    initAnalytics();
+  } else if (client) {
+    try {
       client.opt_in_capturing();
+    } catch {
+      // ignore
     }
   }
-  return enabled;
+  return isAnalyticsEnabled();
 }
-
-// ── Typed event helpers ──────────────────────────────────────────────
 
 type Properties = Record<string, string | number | boolean | undefined | null>;
 
@@ -113,25 +116,19 @@ function capture(event: string, properties?: Properties): void {
   }
 }
 
-/** Identify a user (call with no arguments to reset to anonymous). */
 export function identifyUser(distinctId?: string): void {
-  if (!client) return;
+  if (!client || !isAnalyticsEnabled()) return;
   try {
-    if (distinctId) {
-      client.identify(distinctId);
-    } else {
-      client.reset();
-    }
+    if (distinctId) client.identify(distinctId);
+    else client.reset();
   } catch {
     // ignore
   }
 }
 
-// ── Domain events ────────────────────────────────────────────────────
-
 export type SectionEvent = {
-  sectionKey: string;
-  sectionLabel: string;
+  section_key: string;
+  section_label: string;
   layout: string;
   theme: string;
 };
@@ -141,13 +138,20 @@ export function trackSectionView(props: SectionEvent): void {
 }
 
 export function trackPageView(props: SectionEvent): void {
-  capture("$pageview", props);
+  const pathname =
+    typeof window !== "undefined" ? window.location.pathname : undefined;
+  const href = typeof window !== "undefined" ? window.location.href : undefined;
+  capture("$pageview", {
+    ...props,
+    $pathname: pathname,
+    $current_url: href,
+  });
 }
 
 export type StoryOpenEvent = {
-  storyId: number;
+  story_id: number;
   section: string;
-  hasUrl: boolean;
+  has_url: boolean;
   score: number;
   descendants: number;
   velocity: number;
@@ -163,13 +167,8 @@ export function trackStoryOpenExternal(storyId: number, domain: string): void {
   capture("story_open_external", { story_id: storyId, url_domain: domain });
 }
 
-export type SearchEvent = {
-  queryLength: number;
-  hitCount: number;
-};
-
-export function trackSearch(props: SearchEvent): void {
-  capture("search", props);
+export function trackSearch(queryLength: number, hitCount: number): void {
+  capture("search", { query_length: queryLength, hit_count: hitCount });
 }
 
 export function trackSearchResultOpen(storyId: number, position: number): void {
@@ -188,14 +187,16 @@ export function trackTopicFilter(section: string, topicTag: string): void {
   capture("topic_filter", { section, topic_tag: topicTag });
 }
 
-export type ErrorEvent = {
-  errorType: string;
-  errorMessage: string;
-  section?: string;
-};
-
-export function trackError(props: ErrorEvent): void {
-  capture("error", props);
+export function trackError(
+  errorType: string,
+  errorMessage: string,
+  section?: string,
+): void {
+  capture("error", {
+    error_type: errorType,
+    error_message: errorMessage,
+    section,
+  });
 }
 
 export function trackPwaInstall(action: "prompted" | "dismissed" | "installed"): void {

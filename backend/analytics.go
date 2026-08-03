@@ -29,17 +29,19 @@ func initPostHog() {
 			return
 		}
 		if host == "" {
-			host = "https://app.posthog.com"
+			host = "https://us.i.posthog.com"
 		}
 		if v := os.Getenv("POSTHOG_SAMPLE_RATE"); v != "" {
 			if f, err := parseSampleRate(v); err == nil {
 				phSampleRate = f
 			}
 		}
+		disableGeo := true
 		config := ph.Config{
 			Endpoint: host,
 			// Batch events for efficiency.
-			Interval: 5 * time.Second,
+			Interval:     5 * time.Second,
+			DisableGeoIP: &disableGeo,
 		}
 		client, err := ph.NewWithConfig(apiKey, config)
 		if err != nil {

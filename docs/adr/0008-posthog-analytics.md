@@ -44,9 +44,10 @@ Key design choices:
   respected. Users can opt out via `:analytics off` command.
 - **Sampling.** High-frequency backend request events are sampled at 10% by
   default to keep event volume manageable.
-- **CSP-compatible.** The backend's Content-Security-Policy is dynamically
-  extended to include the PostHog host in `connect-src` when `POSTHOG_API_KEY`
-  is set.
+- **CSP-compatible.** The edge Caddy CSP (SPA) allows PostHog ingestion hosts
+  in `connect-src` (`https://us.i.posthog.com`, `https://eu.i.posthog.com`).
+  Backend API CSP also adds `POSTHOG_HOST` when the API key is set. Default
+  host is the US ingestion endpoint, not `app.posthog.com`.
 
 ## Consequences
 

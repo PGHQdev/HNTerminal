@@ -1,3 +1,4 @@
+import { trackWriteAction } from "../analytics";
 import type { HnWriteErrorCode, HnWriteOp, HnWriteResponse } from "./protocol";
 import { createHnWriteClient } from "./client";
 import { hnLoginUrl } from "./deepLinks";
@@ -43,6 +44,7 @@ export async function runWriteAction(opts: {
 
   if (!client.available) {
     openExternal(deepLinkUrl);
+    trackWriteAction(op, false, "extension_missing");
     return {
       kind: "deep_link",
       url: deepLinkUrl,
@@ -56,6 +58,7 @@ export async function runWriteAction(opts: {
   }
 
   if (response.ok) {
+    trackWriteAction(op, true);
     return {
       kind: "ok",
       message: "Done — HN may take ~30s to show the change",
@@ -64,6 +67,7 @@ export async function runWriteAction(opts: {
   }
 
   const { code } = response;
+  trackWriteAction(op, false, code);
 
   if (code === "not_logged_in") {
     const url = hnLoginUrl();

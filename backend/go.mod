@@ -5,6 +5,7 @@ go 1.25.6
 require (
 	github.com/edgetools/go-sentex v0.1.0
 	github.com/go-chi/chi/v5 v5.3.1
+	github.com/posthog/posthog-go v1.22.0
 	github.com/redis/go-redis/v9 v9.21.0
 	golang.org/x/net v0.40.0
 	golang.org/x/sync v0.22.0
@@ -29,7 +30,6 @@ require (
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/patrickmn/go-cache v2.1.0+incompatible // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/posthog/posthog-go v1.22.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/schollz/progressbar/v2 v2.15.0 // indirect

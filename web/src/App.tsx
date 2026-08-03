@@ -77,7 +77,7 @@ import {
   trackError,
   trackPwaInstall,
   trackPwaUpdate,
-  trackWriteAction,
+  trackCommentCollapse,
 } from "./analytics";
 import { prefetchUrls, sectionPagePath } from "./pwa/prefetch";
 import { getPwa } from "./pwa/register";
@@ -245,8 +245,11 @@ export function App() {
       if (online()) prefetchUrls([sectionPagePath(key, page)]);
     } catch (err) {
       if (request === sectionRequest && key === section()) {
-        if (page === 0) setSectionError(err instanceof Error ? err : new Error(String(err)));
-        else setFailedPrefetchPage(page);
+        if (page === 0) {
+          const e = err instanceof Error ? err : new Error(String(err));
+          setSectionError(e);
+          trackError("section_load", e.message, key);
+        } else setFailedPrefetchPage(page);
       }
     } finally {
       if (request === sectionRequest && key === section()) setPageInFlight(false);
@@ -267,21 +270,16 @@ export function App() {
     setVisibleIndex(0);
     void loadPage(key, 0, request);
 
-    // Analytics: track section view + pageview with current context
     const sec = SECTIONS.find((s) => s.key === key);
     if (sec) {
-      trackSectionView({
-        sectionKey: sec.key,
-        sectionLabel: sec.label,
+      const props = {
+        section_key: sec.key,
+        section_label: sec.label,
         layout: layout(),
         theme: theme(),
-      });
-      trackPageView({
-        sectionKey: sec.key,
-        sectionLabel: sec.label,
-        layout: layout(),
-        theme: theme(),
-      });
+      };
+      trackSectionView(props);
+      trackPageView(props);
     }
   });
 
@@ -349,9 +347,9 @@ export function App() {
     setDetailCached(false);
     setSelected(story);
     trackStoryOpen({
-      storyId: story.id,
+      story_id: story.id,
       section: section(),
-      hasUrl: !!story.url,
+      has_url: !!story.url,
       score: story.score,
       descendants: story.descendants,
       velocity: story.velocity,
@@ -382,11 +380,19 @@ export function App() {
   const promptInstall = async () => {
     const prompt = deferredPrompt();
     if (!prompt) return;
+    trackPwaInstall("prompted");
     await prompt.prompt();
+    try {
+      const { outcome } = await prompt.userChoice;
+      trackPwaInstall(outcome === "accepted" ? "installed" : "dismissed");
+    } catch {
+      // userChoice unavailable — still clear the prompt
+    }
     setDeferredPrompt(null);
   };
 
   const dismissInstall = () => {
+    trackPwaInstall("dismissed");
     writeInstallDismissed(storage);
     setInstallDismissed(true);
   };
@@ -434,7 +440,7 @@ export function App() {
         setSearchHits(res.hits);
         setSearchCursor(0);
         setSearchError(null);
-        trackSearch({ queryLength: q.length, hitCount: res.hits.length });
+        trackSearch(q.length, res.hits.length);
       } catch (err) {
         if (ctrl.signal.aborted) return;
         setSearchHits([]);
@@ -712,12 +718,26 @@ export function App() {
         </div>
       </header>
       <nav class="topics" aria-label="Filter by topic">
-        <button class="topic" classList={{ active: topic() === "" }} onClick={() => setTopic("")}>
+        <button
+          class="topic"
+          classList={{ active: topic() === "" }}
+          onClick={() => {
+            setTopic("");
+            trackTopicFilter(section(), "");
+          }}
+        >
           all
         </button>
         <For each={topics() ?? []}>
           {(t) => (
-            <button class="topic" classList={{ active: topic() === t.tag }} onClick={() => setTopic(t.tag)}>
+            <button
+              class="topic"
+              classList={{ active: topic() === t.tag }}
+              onClick={() => {
+                setTopic(t.tag);
+                trackTopicFilter(section(), t.tag);
+              }}
+            >
               {t.tag} {t.count}
             </button>
           )}
@@ -768,7 +788,6 @@ export function App() {
       </Show>
       <Show when={!searchActive() && sectionError() && bannerKind() !== "offline-miss"}>
         <p class="msg">Failed to load: {String(sectionError())}</p>
-        {(() => { const e = sectionError(); if (e) trackError({ errorType: "section_load", errorMessage: e.message, section: section() }); return null; })()}
       </Show>
       <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
         <p class="msg">Loading…</p>
@@ -870,6 +889,10 @@ function Detail(props: {
   createEffect(() => {
     if (detail()) props.onDetailLoaded?.();
   });
+  createEffect(() => {
+    const err = detail.error;
+    if (err) trackError("detail_load", String(err));
+  });
   const writeClient = createHnWriteClient(detectTransport());
   const [username, setUsername] = createSignal<string | null>(null);
 
@@ -945,7 +968,6 @@ function Detail(props: {
             </Show>
             <Show when={detail.error}>
               <p class="msg">Failed: {String(detail.error)}</p>
-              {(() => { trackError({ errorType: "detail_load", errorMessage: String(detail.error) }); return null; })()}
             </Show>
           </Dialog.Content>
         </div>
@@ -995,7 +1017,11 @@ function CommentNode(props: {
         <button
           class="toggle"
           aria-expanded={collapsed() ? "false" : "true"}
-          onClick={() => setCollapsed(!collapsed())}
+          onClick={() => {
+            const next = !collapsed();
+            setCollapsed(next);
+            trackCommentCollapse(next ? "collapse" : "expand");
+          }}
         >
           {collapsed() ? "+" : "−"}
         </button>
