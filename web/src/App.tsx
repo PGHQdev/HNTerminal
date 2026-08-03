@@ -878,7 +878,9 @@ function openExternal(url: string, storyId?: number) {
   } catch {
     // ignore unparseable urls
   }
-  window.open(url, "_blank", "noopener,noreferrer");
+  // noopener only: the referrer (origin-only cross-site) lets target sites
+  // attribute their traffic to hnterminal.com.
+  window.open(url, "_blank", "noopener");
 }
 
 function Detail(props: {
@@ -931,6 +933,17 @@ function Detail(props: {
                   props.story.url ??
                   `https://news.ycombinator.com/item?id=${props.story.id}`
                 }
+                target="_blank"
+                rel="noopener"
+                onClick={() => {
+                  const url = props.story.url;
+                  if (!url) return;
+                  try {
+                    trackStoryOpenExternal(props.story.id, new URL(url).hostname);
+                  } catch {
+                    // unparseable url — still open it
+                  }
+                }}
               >
                 {props.story.title}
               </Dialog.Title>

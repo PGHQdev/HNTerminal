@@ -110,7 +110,7 @@ export function renderSafeComment(target: HTMLElement, raw: string) {
         if (url.protocol === "http:" || url.protocol === "https:") {
           element.setAttribute("href", url.href);
           element.setAttribute("target", "_blank");
-          element.setAttribute("rel", "noopener noreferrer");
+          element.setAttribute("rel", "noopener");
         }
       } catch {
         // Unsafe or relative links are rendered as text without navigation.
