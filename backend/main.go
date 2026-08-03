@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -152,26 +151,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-
-		// SPA is served by Caddy (see deploy/shared-caddy); this header applies
-		// to API responses. Keep PostHog ingestion hosts allowed when configured.
-		posthogHost := os.Getenv("POSTHOG_HOST")
-		if posthogHost == "" {
-			posthogHost = "https://us.i.posthog.com"
-		}
-		connectSrc := "'self' https://cloudflareinsights.com"
-		if os.Getenv("POSTHOG_API_KEY") != "" {
-			connectSrc += " " + posthogHost
-			// Always allow both cloud regions so a mis-set HOST still works.
-			if posthogHost != "https://us.i.posthog.com" {
-				connectSrc += " https://us.i.posthog.com"
-			}
-			if posthogHost != "https://eu.i.posthog.com" {
-				connectSrc += " https://eu.i.posthog.com"
-			}
-		}
-		w.Header().Set("Content-Security-Policy",
-			fmt.Sprintf("default-src 'self'; img-src 'self' data: https://storage.ko-fi.com; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://storage.ko-fi.com; connect-src %s; frame-src https://ko-fi.com; child-src https://ko-fi.com; frame-ancestors 'none'", connectSrc))
+		// CSP is handled by the edge Caddy config (deploy/shared-caddy/). Setting
+		// it here too creates a dual-policy conflict: CSP requires ALL headers to
+		// be satisfied, so the backend's narrower policy would override the edge's
+		// broader one for every proxied response.
 		next.ServeHTTP(w, req)
 	})
 }

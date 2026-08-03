@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,13 +43,11 @@ func faviconHandler(c *cache, l *rateLimiter, metric func()) http.HandlerFunc {
 			}
 			body, err := fetchFavicon(req.Context(), domain)
 			if err != nil {
-				var upstream *upstreamError
-				if errors.As(err, &upstream) && upstream.Kind == "not_found" {
-					c.setFaviconMiss(req.Context(), domain)
-					servePlaceholder(w)
-					return
-				}
-				writeUpstreamError(w, err, "favicon is temporarily unavailable")
+				// Every upstream error (not_found, unavailable, timeout, redirect)
+				// produces a transparent placeholder so the browser never logs a
+				// resource error to the console.
+				c.setFaviconMiss(req.Context(), domain)
+				servePlaceholder(w)
 				return
 			}
 			if len(body) == 0 {
