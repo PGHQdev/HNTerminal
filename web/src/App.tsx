@@ -51,7 +51,6 @@ import {
 } from "./hnWrite/deepLinks";
 import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "./pwa/installPrompt";
 import { FeatureRequestDialog } from "./layout/molecules/FeatureRequestDialog";
-import { mountKofi, refreshKofiTheme } from "./support/kofi";
 import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
 import {
   initAnalytics,
@@ -183,10 +182,7 @@ export function App() {
     const prev = theme();
     preference.select(next);
     setTheme(next);
-    if (prev !== next) {
-      trackThemeChange(prev, next);
-      refreshKofiTheme();
-    }
+    if (prev !== next) trackThemeChange(prev, next);
   };
 
   // STUB-HOOK (ticket 04): layout mirror of the theme preference above.
@@ -637,7 +633,6 @@ export function App() {
   };
   onMount(() => {
     initAnalytics();
-    mountKofi();
 
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);

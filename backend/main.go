@@ -79,12 +79,6 @@ func main() {
 	// keeps a dedicated middleware limiter separate from the item bucket.
 	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
 	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
-
-	// Support-widget proxy: serves the ko-fi overlay script and its assets
-	// same-origin, so adblock domain rules can't kill it and script-src stays
-	// 'self'. See kofi.go.
-	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/support/kofi.js", kofiScriptHandler(c))
-	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/support/kofi-asset", kofiAssetHandler(c))
 	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/feedback", feedbackHandler())
 
 	srv := &http.Server{
@@ -169,7 +163,7 @@ func securityHeaders(next http.Handler) http.Handler {
 			connectSrc += " " + posthogHost
 		}
 		w.Header().Set("Content-Security-Policy",
-			fmt.Sprintf("default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src %s; frame-src https://ko-fi.com; child-src https://ko-fi.com; frame-ancestors 'none'", connectSrc))
+			fmt.Sprintf("default-src 'self'; img-src 'self' data: https://storage.ko-fi.com; style-src 'self' 'unsafe-inline' https://storage.ko-fi.com https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://storage.ko-fi.com; connect-src %s; frame-src https://ko-fi.com; child-src https://ko-fi.com; frame-ancestors 'none'", connectSrc))
 		next.ServeHTTP(w, req)
 	})
 }

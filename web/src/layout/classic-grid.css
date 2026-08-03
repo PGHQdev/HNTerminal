@@ -380,3 +380,10 @@
   border-color: var(--theme-link);
   outline: none;
 }
+
+/* Ko-fi overlay draws its own floating button; we drive the popup from the
+   sidebar Support me control instead. */
+.floatingchat-container-wrap,
+.floatingchat-container-wrap-mobi {
+  display: none !important;
+}
