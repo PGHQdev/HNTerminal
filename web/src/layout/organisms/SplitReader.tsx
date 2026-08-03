@@ -140,11 +140,13 @@ export function SplitReader(props: LayoutProps) {
 
   // Report the deepest visible row so App's prefetch / infinite scroll keeps
   // working — a Split Reader that skips this silently dead-ends the list.
+  // Row height is measured, not assumed: mobile rows are taller (MOBILE_ROW_H).
   const reportVisible = () => {
     if (!listEl) return;
+    const rowH = listEl.querySelector(".psr-row")?.getBoundingClientRect().height || ROW_H;
     const last = Math.min(
       Math.max(0, props.rows.length - 1),
-      Math.floor((listEl.scrollTop + listEl.clientHeight) / ROW_H) - 1,
+      Math.floor((listEl.scrollTop + listEl.clientHeight) / rowH) - 1,
     );
     props.onVisibleIndex?.(Math.max(0, last));
   };

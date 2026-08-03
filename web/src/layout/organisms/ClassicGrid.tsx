@@ -33,6 +33,8 @@ export function ClassicGrid(props: LayoutProps) {
   const [mobile, setMobile] = createSignal(
     typeof window !== "undefined" ? window.matchMedia(MOBILE_QUERY).matches : false,
   );
+  // estimateSize must match the CSS row height: 22px desktop, 36px mobile
+  // (.grid-cols height in classic-grid.css), or virtual rows overlap.
   const virt = createVirtualizer({
     get count() {
       return props.rows.length;

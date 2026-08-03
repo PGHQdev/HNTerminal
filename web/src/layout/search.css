@@ -27,12 +27,10 @@
 }
 
 @media (max-width: 700px) {
-  /* Mobile: fixed 3-line rows (MOBILE_ROW_H), full title; drop age, domain, by. */
+  /* Mobile: 36px two-line title clamp (readable); drop age, domain, by. */
   .search-cols {
     grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch;
-    height: 70px;
-    align-items: start;
-    padding-block: 6px;
+    height: 36px;
   }
 
   .search-cols > :nth-child(5),
@@ -43,8 +41,14 @@
 
   .search-cols.head {
     height: 22px;
-    min-height: 0;
-    padding-block: 0;
+  }
+
+  .title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
   }
 }
 

@@ -4,10 +4,8 @@
 /* Classic Grid layout — column template, title composition, heat gutter.
    Heat max width must stay in sync with HEAT_MAX_PX in atoms/HeatMeter.ts (14).
 
-   Titles: desktop rows are two lines with the title line-clamped at 2;
-   mobile rows (MOBILE_QUERY) wrap the title fully at variable height, and
-   the secondary columns (vel, age, domain) drop out so the title takes the
-   width. */
+   Titles: single line, ellipsized. Density is carried by structure,
+   not by wrapping — one line per story. */
 
 .grid-cols {
   display: grid;
@@ -147,19 +145,17 @@
   font-weight: 700;
   text-decoration: none;
   overflow: hidden;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: inherit;
 }
 
 @media (max-width: 700px) {
-  /* Mobile: fixed 3-line rows (MOBILE_ROW_H), full title, fewer columns. */
+  /* Mobile: 36px two-line title clamp (readable) minus vel/age/domain. Rows
+     stay far denser than the old 70px three-line treatment. */
   .grid-cols {
     grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch;
-    height: 70px;
-    align-items: start;
-    padding-block: 6px;
+    height: 36px;
   }
 
   /* Columns are positional (see CLASSIC_GRID_COLUMNS): hide vel, age, domain. */
@@ -169,19 +165,18 @@
     display: none;
   }
 
+  /* Head stays 22px: .grid-cols.head (0-2-0) already wins over .grid-cols
+     (0-1-0), but spell it out so the intent survives later edits. */
   .grid-cols.head {
     height: 22px;
-    min-height: 0;
-    padding-block: 0;
   }
 
   .title {
-    display: block;
-    overflow: visible;
-  }
-
-  .title-cell {
-    flex-wrap: wrap;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
   }
 }
 

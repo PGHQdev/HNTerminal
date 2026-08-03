@@ -1,15 +1,14 @@
-// ROW_H is the desktop row height: two lines, because story titles clamp at
-// two lines there (mobile wraps them fully at a fixed 3-line height).
-export const ROW_H = 44;
+// ROW_H is the desktop row height: single line, ellipsized title. Density
+// comes from structure (ruled grid, aligned columns), not from wrapping.
+export const ROW_H = 22;
 
-// Mobile rows: fixed 70px = three title lines. HN titles cap at ~80 chars,
-// which fits three lines even on a 320px phone — so "title always fully
-// visible" holds without variable-height virtualization.
-export const MOBILE_ROW_H = 70;
+// Mobile rows are taller but not by much: 36px holds a 2-line title clamp
+// (12px font x 1.25 line-height = 30px of text + 3px vertical breathing room
+// per side). Half the old 70px three-line treatment, still readable.
+export const MOBILE_ROW_H = 36;
 
-// Below this width titles wrap fully (no clamp) and secondary columns drop out
-// so the title takes the width. Decided: "the title is always fully visible"
-// (option c — mobile full wrap, desktop 2-line clamp).
+// Below this width titles clamp at two lines and the low-value columns
+// (vel, age, domain) drop out so the title takes the width.
 export const MOBILE_QUERY = "(max-width: 700px)";
 
 export const CLASSIC_GRID_COLUMNS = ["#", "title", "pts", "vel", "cmt", "age", "domain"] as const;
