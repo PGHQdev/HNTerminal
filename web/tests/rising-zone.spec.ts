@@ -50,24 +50,24 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("wide viewport shows rising and click selects in the main grid", async ({ page }) => {
+test("wide viewport shows the signal rail and click selects in the main grid", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  const rail = page.getByRole("complementary", { name: "Rising" });
+  const rail = page.getByRole("complementary", { name: "Signals" });
   await expect(rail).toBeVisible();
   await expect(rail.getByText("Rising story 3", { exact: true })).toBeVisible();
   await rail.getByRole("button", { name: /Rising story 3/ }).click();
   await expect(page.locator(".row[aria-selected='true']")).toContainText("Rising story 3");
 });
 
-test("narrow viewport hides rising", async ({ page }) => {
+test("narrow viewport hides the rail", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto("/");
   await expect(page.locator(".row").first()).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Rising" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Signals" })).toHaveCount(0);
 });
 
-test("wide viewport hides rising when fewer than RISING_MIN_COUNT stories qualify", async ({ page }) => {
+test("rail stays up when few stories qualify for rising — other sections and actions remain", async ({ page }) => {
   await page.route("**/api/section/*", (route) =>
     route.fulfill({
       status: 200,
@@ -85,13 +85,18 @@ test("wide viewport hides rising when fewer than RISING_MIN_COUNT stories qualif
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await expect(page.locator(".row").first()).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Rising" })).toHaveCount(0);
+  const rail = page.getByRole("complementary", { name: "Signals" });
+  await expect(rail).toBeVisible();
+  // The rising section hides below its threshold, but the rail itself stays.
+  await expect(rail.locator(".rising-heading", { hasText: "rising" })).toHaveCount(0);
+  await expect(rail.getByRole("button", { name: "Request a feature" })).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Support me" })).toBeVisible();
 });
 
-test("keyboard navigation keeps the rising selection in sync with the main grid", async ({ page }) => {
+test("keyboard navigation keeps the rail selection in sync with the main grid", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  const rail = page.getByRole("complementary", { name: "Rising" });
+  const rail = page.getByRole("complementary", { name: "Signals" });
   await expect(rail).toBeVisible();
   await expect(rail.locator(".rising-item.selected")).toContainText("Rising story 1");
 

@@ -257,15 +257,16 @@
 .rising-rail {
   display: none;
   flex: none;
+  flex-direction: column;
   width: 240px;
   border-left: 1px solid var(--theme-rule);
   background: var(--theme-bg);
-  overflow: auto;
+  overflow-y: auto;
 }
 
 @media (min-width: 1100px) {
   .classic-grid.has-rising .rising-rail {
-    display: block;
+    display: flex;
   }
 }
 
@@ -278,6 +279,11 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
   border-bottom: 1px solid var(--theme-rule);
+}
+
+.rising-heading ~ .rising-heading {
+  margin-top: 6px;
+  border-top: 1px solid var(--theme-rule);
 }
 
 .rising-list {
@@ -321,4 +327,56 @@
 
 .rising-item.selected .rising-vel {
   color: var(--theme-selection-fg);
+}
+
+/* Signal rail: non-story rows (domain movers) and action buttons. */
+.rail-domain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  color: var(--theme-fg);
+  border-bottom: 1px solid var(--theme-rule);
+}
+
+.rail-domain-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-domain-count {
+  flex: none;
+  color: var(--theme-velocity);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-top: 1px solid var(--theme-rule);
+}
+
+.rail-action {
+  flex: none;
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--theme-fg);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rail-action:hover,
+.rail-action:focus-visible {
+  color: var(--theme-link);
+  border-color: var(--theme-link);
+  outline: none;
 }

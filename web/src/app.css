@@ -325,6 +325,71 @@ body {
   color: var(--theme-stale);
 }
 
+/* Feature-request dialog */
+.freq-dialog {
+  max-width: 520px;
+}
+
+.freq-hint {
+  margin-top: 6px;
+  color: var(--theme-muted);
+  font-size: 11px;
+}
+
+.freq-area {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  font: inherit;
+  color: var(--theme-fg);
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+  resize: vertical;
+}
+
+.freq-area:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: 1px;
+}
+
+.freq-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.freq-count {
+  margin-left: auto;
+  color: var(--theme-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.freq-error {
+  color: var(--theme-controversy);
+  font-size: 11px;
+}
+
+.freq-send {
+  padding: 4px 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--theme-bg);
+  background: var(--theme-link);
+  border: 1px solid var(--theme-link);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.freq-send:disabled {
+  color: var(--theme-muted);
+  background: var(--theme-surface);
+  border-color: var(--theme-rule);
+  cursor: default;
+}
+
 .linkish {
   border: none;
   background: none;

@@ -221,3 +221,15 @@ export function trackWriteAction(
     ...(errorType ? { error_type: errorType } : {}),
   });
 }
+
+export function trackFeatureRequestOpen(): void {
+  capture("feature_request_open");
+}
+
+export function trackFeatureRequestSubmit(success: boolean): void {
+  capture("feature_request_submit", { success });
+}
+
+export function trackSupportOpen(path: "widget" | "fallback-tab"): void {
+  capture("support_open", { path });
+}

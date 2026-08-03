@@ -30,6 +30,10 @@ export type LayoutProps = {
   isNew: (id: number) => boolean;
   onVisibleIndex?: (index: number) => void;
   onReady?: (handle: LayoutHandle) => void;
+  // Section key (top/new/ask/…) so rail selectors can scope themselves.
+  sectionKey: string;
+  // Opens the feature-request modal (rail action button).
+  onRequestFeature?: () => void;
   // Column sorting: optional — layouts without a header row simply receive the
   // already-sorted rows and ignore these.
   sort?: import("./sort").SortState;

@@ -67,6 +67,8 @@ func main() {
 	itemLimit := newRateLimiter(30, 6)
 	searchLimit := newRateLimiter(30, 6)
 	faviconLimit := newRateLimiter(120, 20)
+	// Feedback is a human typing a message, not a poll: one per 10s, burst 3.
+	feedbackLimit := newRateLimiter(6, 3)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/topics/{section}", topicHandler(db, c, memory))
 	// /api/item/{id} rate-limits cache misses only (ADR-0007): the limiter is
@@ -77,6 +79,13 @@ func main() {
 	// keeps a dedicated middleware limiter separate from the item bucket.
 	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
 	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
+
+	// Support-widget proxy: serves the ko-fi overlay script and its assets
+	// same-origin, so adblock domain rules can't kill it and script-src stays
+	// 'self'. See kofi.go.
+	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/support/kofi.js", kofiScriptHandler(c))
+	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/support/kofi-asset", kofiAssetHandler(c))
+	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/feedback", feedbackHandler())
 
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
@@ -160,7 +169,7 @@ func securityHeaders(next http.Handler) http.Handler {
 			connectSrc += " " + posthogHost
 		}
 		w.Header().Set("Content-Security-Policy",
-			fmt.Sprintf("default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src %s; frame-ancestors 'none'", connectSrc))
+			fmt.Sprintf("default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; connect-src %s; frame-src https://ko-fi.com; child-src https://ko-fi.com; frame-ancestors 'none'", connectSrc))
 		next.ServeHTTP(w, req)
 	})
 }

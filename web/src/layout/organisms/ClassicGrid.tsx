@@ -19,8 +19,7 @@ import { CLASSIC_GRID_COLUMNS, MOBILE_QUERY, MOBILE_ROW_H, ROW_H } from "../colu
 import { defaultDir, type SortKey } from "../sort";
 import { domainCategory, fmtAge, fmtVel, hostname, weight } from "../format";
 import { TitleCell } from "../molecules/TitleCell";
-import { RISING_MIN_COUNT, selectRising } from "../rising";
-import { RisingRail } from "./RisingRail";
+import { SignalRail } from "./SignalRail";
 import type { LayoutProps } from "../types";
 import "../classic-grid.css";
 
@@ -86,12 +85,10 @@ export function ClassicGrid(props: LayoutProps) {
     onCleanup(() => mmq.removeEventListener("change", syncMobile));
   });
 
-  const rising = createMemo(() => selectRising(props.rows));
-  const showRising = createMemo(() => rising().length >= RISING_MIN_COUNT);
   const cursorId = createMemo(() => props.rows[props.cursor]?.id);
 
   return (
-    <div class="classic-grid" classList={{ "has-rising": showRising() }}>
+    <div class="classic-grid" classList={{ "has-rising": wide() }}>
       <div class="classic-grid-main">
         <div class="grid-cols head" style={{ "--sbw": `${sbw()}px` }}>
           <For each={[...CLASSIC_GRID_COLUMNS]}>
@@ -203,14 +200,16 @@ export function ClassicGrid(props: LayoutProps) {
           </div>
         </div>
       </div>
-      <Show when={showRising() && wide()}>
-        <RisingRail
-          items={rising()}
+      <Show when={wide()}>
+        <SignalRail
+          rows={props.rows}
+          sectionKey={props.sectionKey}
           cursorId={cursorId()}
           onSelectStory={(story) => {
             const index = props.rows.findIndex((row) => row.id === story.id);
             if (index >= 0) props.onCursor(index);
           }}
+          onRequestFeature={() => props.onRequestFeature?.()}
         />
       </Show>
     </div>

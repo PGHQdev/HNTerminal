@@ -50,6 +50,8 @@ import {
   hnDeleteConfirmUrl,
 } from "./hnWrite/deepLinks";
 import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "./pwa/installPrompt";
+import { FeatureRequestDialog } from "./layout/molecules/FeatureRequestDialog";
+import { mountKofi, refreshKofiTheme } from "./support/kofi";
 import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
 import {
   initAnalytics,
@@ -175,11 +177,16 @@ export function App() {
   const preference = createThemePreference({ root: document.documentElement, storage });
   const [theme, setTheme] = createSignal<ThemeId>(preference.current);
   const [themePickerOpen, setThemePickerOpen] = createSignal(false);
+  const [featureDialogOpen, setFeatureDialogOpen] = createSignal(false);
+
   const selectTheme = (next: ThemeId) => {
     const prev = theme();
     preference.select(next);
     setTheme(next);
-    if (prev !== next) trackThemeChange(prev, next);
+    if (prev !== next) {
+      trackThemeChange(prev, next);
+      refreshKofiTheme();
+    }
   };
 
   // STUB-HOOK (ticket 04): layout mirror of the theme preference above.
@@ -630,6 +637,7 @@ export function App() {
   };
   onMount(() => {
     initAnalytics();
+    mountKofi();
 
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
@@ -771,6 +779,8 @@ export function App() {
                 onOpen={openItem}
                 isNew={isNew}
                 onVisibleIndex={setVisibleIndex}
+                sectionKey={section()}
+                onRequestFeature={() => setFeatureDialogOpen(true)}
                 sort={sort()}
                 onSort={handleSort}
                 onSortReset={handleSortReset}
@@ -803,6 +813,12 @@ export function App() {
         onReady={(handle) => {
           cmdlineHandle = handle;
         }}
+      />
+
+      <FeatureRequestDialog
+        open={featureDialogOpen()}
+        onOpenChange={setFeatureDialogOpen}
+        context={{ section: section(), layout: layout(), theme: theme() }}
       />
 
       <Show when={selected()}>
