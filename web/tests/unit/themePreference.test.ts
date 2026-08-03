@@ -25,7 +25,7 @@ describe("theme registry", () => {
     expect(THEMES.filter((theme) => theme.collection === "classic-terminal")).toHaveLength(5);
     expect(THEMES.filter((theme) => theme.collection === "hacker-news")).toHaveLength(1);
     expect(THEMES.every((theme) => theme.swatches.length === 5)).toBe(true);
-    expect(DEFAULT_THEME).toBe("akihabara");
+    expect(DEFAULT_THEME).toBe("monokai");
   });
 });
 
@@ -41,8 +41,8 @@ describe("theme preference", () => {
   test("falls back when the stored value is invalid", () => {
     const root: FakeRoot = { dataset: {} };
     const preference = createThemePreference({ root, storage: fakeStorage("matrix") });
-    expect(preference.current).toBe("akihabara");
-    expect(root.dataset.theme).toBe("akihabara");
+    expect(preference.current).toBe("monokai");
+    expect(root.dataset.theme).toBe("monokai");
   });
 
   test("applies in memory when storage reads and writes throw", () => {
@@ -52,7 +52,7 @@ describe("theme preference", () => {
       setItem: () => { throw new Error("blocked"); },
     };
     const preference = createThemePreference({ root, storage });
-    expect(preference.current).toBe("akihabara");
+    expect(preference.current).toBe("monokai");
     preference.select("classic");
     expect(preference.current).toBe("classic");
     expect(root.dataset.theme).toBe("classic");
