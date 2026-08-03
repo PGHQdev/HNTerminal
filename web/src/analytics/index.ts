@@ -1,14 +1,21 @@
 /**
  * PostHog analytics for HNTerminal.
  *
- * - Optional: no VITE_PUBLIC_POSTHOG_KEY → every call is a no-op.
+ * - The public project token is baked in for production builds; dev builds
+ *   are no-op unless VITE_PUBLIC_POSTHOG_KEY is set explicitly.
+ * - Kill switch: VITE_PUBLIC_POSTHOG_ENABLED=false at build time.
  * - Opt-out: localStorage hnterminal:analytics=off, :analytics off, GPC, DNT.
  * - Properties are snake_case for PostHog query consistency.
  */
 
 import posthog, { type PostHog } from "posthog-js";
 
-const POSTHOG_KEY = import.meta.env.VITE_PUBLIC_POSTHOG_KEY as string | undefined;
+// Public by design (PostHog's auth model) — safe to commit. See ADR-0008.
+const DEFAULT_POSTHOG_KEY = "phc_uxeae3ZaTN8WMMSXmDvzzZYfuzjAA2hxvQgJekPw7h7p";
+
+const POSTHOG_KEY =
+  (import.meta.env.VITE_PUBLIC_POSTHOG_KEY as string | undefined) ??
+  (import.meta.env.PROD ? DEFAULT_POSTHOG_KEY : undefined);
 /** Ingestion host (not the app UI). US cloud default. */
 const POSTHOG_HOST =
   (import.meta.env.VITE_PUBLIC_POSTHOG_HOST as string | undefined) ?? "https://us.i.posthog.com";

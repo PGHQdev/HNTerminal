@@ -11,8 +11,13 @@ import (
 	ph "github.com/posthog/posthog-go"
 )
 
+// defaultPostHogKey is the public project token (PostHog's auth model makes
+// it safe to commit — see ADR-0008). POSTHOG_API_KEY overrides it;
+// POSTHOG_ENABLED=false disables analytics entirely.
+const defaultPostHogKey = "phc_uxeae3ZaTN8WMMSXmDvzzZYfuzjAA2hxvQgJekPw7h7p"
+
 // phClient is the package-level PostHog client. It is nil when analytics
-// is disabled (no POSTHOG_API_KEY set).
+// is disabled (POSTHOG_ENABLED=false or client init failed).
 var phClient ph.Client
 var phOnce sync.Once
 var phEnabled bool
@@ -22,12 +27,15 @@ var phSampleRate = 0.1
 
 func initPostHog() {
 	phOnce.Do(func() {
-		apiKey := os.Getenv("POSTHOG_API_KEY")
-		host := os.Getenv("POSTHOG_HOST")
-		if apiKey == "" {
-			log.Printf("analytics: disabled (no POSTHOG_API_KEY)")
+		if os.Getenv("POSTHOG_ENABLED") == "false" {
+			log.Printf("analytics: disabled (POSTHOG_ENABLED=false)")
 			return
 		}
+		apiKey := os.Getenv("POSTHOG_API_KEY")
+		if apiKey == "" {
+			apiKey = defaultPostHogKey
+		}
+		host := os.Getenv("POSTHOG_HOST")
 		if host == "" {
 			host = "https://us.i.posthog.com"
 		}

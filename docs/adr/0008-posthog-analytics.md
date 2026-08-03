@@ -38,8 +38,13 @@ Use **PostHog** for product analytics.
 
 Key design choices:
 
-- **All env vars are optional.** Without a configured key, every analytics
-  function is a no-op — zero overhead, zero requests.
+- **All env vars are optional.** The public project token is baked into the
+  code as the default (2026-08-03 amendment — originally "no key → no-op",
+  which shipped a keyless prod build because the deploy host `.env` was never
+  wired). Production SPA builds and the backend default to the baked token;
+  dev SPA builds stay no-op unless `VITE_PUBLIC_POSTHOG_KEY` is set. Kill
+  switches: `VITE_PUBLIC_POSTHOG_ENABLED=false` (SPA, build time) and
+  `POSTHOG_ENABLED=false` (backend).
 - **Privacy-first.** GPC (Global Privacy Control) and Do Not Track are
   respected. Users can opt out via `:analytics off` command.
 - **Sampling.** High-frequency backend request events are sampled at 10% by
