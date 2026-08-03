@@ -90,7 +90,7 @@ test("rail stays up when few stories qualify for rising — other sections and a
   // The rising section hides below its threshold, but the rail itself stays.
   await expect(rail.locator(".rising-heading", { hasText: "rising" })).toHaveCount(0);
   await expect(rail.getByRole("button", { name: "Request a feature" })).toBeVisible();
-  await expect(rail.getByRole("button", { name: "Support me" })).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Support me" })).toHaveCount(0);
 });
 
 test("keyboard navigation keeps the rail selection in sync with the main grid", async ({ page }) => {

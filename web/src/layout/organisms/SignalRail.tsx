@@ -9,7 +9,6 @@ import {
   type DomainMover,
 } from "../railSelectors";
 import { RISING_MIN_COUNT, selectRising } from "../rising";
-import { openSupport } from "../../support/kofi";
 import type { Story } from "../types";
 
 /**
@@ -117,9 +116,6 @@ export function SignalRail(props: {
       <div class="rail-actions">
         <button type="button" class="rail-action" onClick={() => props.onRequestFeature()}>
           Request a feature
-        </button>
-        <button type="button" class="rail-action" onClick={() => openSupport()}>
-          Support me
         </button>
       </div>
     </aside>
