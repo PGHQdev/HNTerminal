@@ -238,6 +238,14 @@ export function trackFeatureRequestSubmit(success: boolean): void {
   capture("feature_request_submit", { success });
 }
 
+export function trackWaitlistOpen(): void {
+  capture("waitlist_open");
+}
+
+export function trackWaitlistSubmit(success: boolean, interestCount: number): void {
+  capture("waitlist_submit", { success, interest_count: interestCount });
+}
+
 export function trackSupportOpen(path: "widget" | "fallback-tab"): void {
   capture("support_open", { path });
 }

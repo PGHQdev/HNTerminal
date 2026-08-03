@@ -79,6 +79,7 @@ func main() {
 	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
 	r.Get("/api/favicon/{domain}", faviconHandler(c, faviconLimit, func() { metrics.rateLimitRejects.Add(1) }))
 	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/feedback", feedbackHandler())
+	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/waitlist", waitlistHandler())
 
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),

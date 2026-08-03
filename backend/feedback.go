@@ -24,12 +24,14 @@ const (
 	feedbackMaxMessage = 2000
 
 	// Verified entry map (labels renamed to *_message since; ids unchanged):
-	feedbackEntryType    = "entry.1133724148" // MC router: feature_request | contact | feedback
-	feedbackEntryRequest = "entry.3283914"    // paragraph, required, feature_request branch
-	feedbackEntrySection = "entry.428594598"  // short answer, optional
-	feedbackEntryLayout  = "entry.1419811498" // short answer, optional
-	feedbackEntryTheme   = "entry.645449802"  // short answer, optional
-	feedbackEntrySource  = "entry.91425066"   // short answer, optional → "hnterminal-web"
+	feedbackEntryType       = "entry.1133724148" // MC router: feature_request | contact | feedback
+	feedbackEntryRequest    = "entry.3283914"    // paragraph, required, feature_request branch
+	feedbackEntryEmail      = "entry.362630686"  // short answer, required, contact branch
+	feedbackEntryContactMsg = "entry.744117456"  // paragraph, required, contact branch
+	feedbackEntrySection    = "entry.428594598"  // short answer, optional
+	feedbackEntryLayout     = "entry.1419811498" // short answer, optional
+	feedbackEntryTheme      = "entry.645449802"  // short answer, optional
+	feedbackEntrySource     = "entry.91425066"   // short answer, optional → "hnterminal-web"
 )
 
 // feedbackFormAction is a var (like algoliaBase) so tests can point it at a
@@ -76,35 +78,44 @@ func feedbackHandler() http.HandlerFunc {
 			form.Set(feedbackEntryTheme, f.Theme)
 		}
 
-		upReq, err := http.NewRequestWithContext(req.Context(), http.MethodPost, feedbackFormAction, strings.NewReader(form.Encode()))
-		if err != nil {
-			log.Printf("feedback: build upstream request: %v", err)
-			writeError(w, http.StatusInternalServerError, "internal", "could not relay feedback")
-			return
-		}
-		upReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		upReq.Header.Set("User-Agent", "HNTerminal/1.0 (+feedback relay)")
-
-		resp, err := httpClient.Do(upReq)
-		if err != nil {
-			log.Printf("feedback: upstream: %v", err)
-			writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
-			return
-		}
-		defer resp.Body.Close()
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
-		// Google answers 200 + the localized confirmation page on success;
-		// malformed submissions to a well-formed endpoint only fail hard on
-		// non-2xx, so status is the honest signal here.
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			log.Printf("feedback: upstream status %d", resp.StatusCode)
-			writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
+		if !relayFeedbackForm(w, req, form) {
 			return
 		}
 
 		trackFeedback(f.Section, f.Layout, f.Theme)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// relayFeedbackForm posts the entry values to the Google Form. On failure it
+// writes the error response and returns false.
+func relayFeedbackForm(w http.ResponseWriter, req *http.Request, form url.Values) bool {
+	upReq, err := http.NewRequestWithContext(req.Context(), http.MethodPost, feedbackFormAction, strings.NewReader(form.Encode()))
+	if err != nil {
+		log.Printf("feedback: build upstream request: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal", "could not relay feedback")
+		return false
+	}
+	upReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	upReq.Header.Set("User-Agent", "HNTerminal/1.0 (+feedback relay)")
+
+	resp, err := httpClient.Do(upReq)
+	if err != nil {
+		log.Printf("feedback: upstream: %v", err)
+		writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
+	// Google answers 200 + the localized confirmation page on success;
+	// malformed submissions to a well-formed endpoint only fail hard on
+	// non-2xx, so status is the honest signal here.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Printf("feedback: upstream status %d", resp.StatusCode)
+		writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
+		return false
+	}
+	return true
 }
 
 func clampStr(s string, max int) string {

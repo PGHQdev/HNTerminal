@@ -59,6 +59,7 @@ import {
 } from "./hnWrite/deepLinks";
 import { shouldShowInstall, readInstallDismissed, writeInstallDismissed } from "./pwa/installPrompt";
 import { FeatureRequestDialog } from "./layout/molecules/FeatureRequestDialog";
+import { WaitlistDialog } from "./layout/molecules/WaitlistDialog";
 import { rememberOpenedItem, itemApiPaths } from "./pwa/openedItems";
 import {
   initAnalytics,
@@ -176,6 +177,7 @@ export function App() {
   const [theme, setTheme] = createSignal<ThemeId>(preference.current);
   const [themePickerOpen, setThemePickerOpen] = createSignal(false);
   const [featureDialogOpen, setFeatureDialogOpen] = createSignal(false);
+  const [waitlistOpen, setWaitlistOpen] = createSignal(false);
 
   const selectTheme = (next: ThemeId) => {
     const prev = theme();
@@ -702,6 +704,9 @@ export function App() {
             )}
           </For>
         </nav>
+        <button type="button" class="waitlist-btn" onClick={() => setWaitlistOpen(true)}>
+          Join waitlist
+        </button>
         <div class="switcher-group">
           <LayoutPicker
             open={layoutPickerOpen()}
@@ -852,6 +857,8 @@ export function App() {
         onOpenChange={setFeatureDialogOpen}
         context={{ section: section(), layout: layout(), theme: theme() }}
       />
+
+      <WaitlistDialog open={waitlistOpen()} onOpenChange={setWaitlistOpen} />
 
       <Show when={selected()}>
         {(s) => (

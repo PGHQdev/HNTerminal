@@ -164,9 +164,9 @@ body {
   border-bottom-color: var(--theme-link);
 }
 
+/* The waitlist button leads the right cluster and owns the auto margin. */
 .switcher-group {
   flex: none;
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -398,6 +398,72 @@ body {
   border: 1px solid var(--theme-link);
   border-radius: 2px;
   cursor: pointer;
+}
+
+.waitlist-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 10px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--theme-bg);
+  background: var(--theme-link);
+  border: 1px solid var(--theme-link);
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.waitlist-btn:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: 1px;
+}
+
+.wl-email {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--theme-fg);
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+}
+.wl-email:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: 1px;
+}
+
+.wl-group {
+  margin: 10px 0 0;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--theme-rule);
+  border-radius: 2px;
+}
+
+.wl-legend {
+  padding: 0 4px;
+  color: var(--theme-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.wl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 2px 10px;
+}
+
+.wl-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wl-option input {
+  accent-color: var(--theme-link);
 }
 
 .freq-send:disabled {
