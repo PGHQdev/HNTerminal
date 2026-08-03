@@ -10,16 +10,14 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func faviconRouter(c *cache) *chi.Mux {
+func faviconRouter(c *cache, l *rateLimiter) *chi.Mux {
 	r := chi.NewRouter()
-	r.Get("/api/favicon/{domain}", faviconHandler(c))
+	r.Get("/api/favicon/{domain}", faviconHandler(c, l, nil))
 	return r
 }
 
 func TestFaviconRejectsBadDomain(t *testing.T) {
-	r := faviconRouter(nil)
-	// Path-safe strings that reach the handler but fail the hostname whitelist:
-	// uppercase, underscore, and shell/traversal punctuation.
+	r := faviconRouter(nil, newRateLimiter(9999, 9999))
 	for _, bad := range []string{"UPPER.com", "under_score.com", "semi;colon", "star*.com"} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/favicon/"+bad, nil))
@@ -32,7 +30,6 @@ func TestFaviconRejectsBadDomain(t *testing.T) {
 func TestFaviconFetchesServesAndCaches(t *testing.T) {
 	var hits int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		// Mirror the provider's contract: domain in the query, image or 404.
 		if req.URL.Query().Get("domain") == "example.com" {
 			atomic.AddInt32(&hits, 1)
 			fmt.Fprint(w, "ICONBYTES")
@@ -43,9 +40,7 @@ func TestFaviconFetchesServesAndCaches(t *testing.T) {
 	defer provider.Close()
 	faviconBase = provider.URL
 
-	// nil cache: proves the cold fetch+serve path (criterion: favicon fetched
-	// and displayed). Caching-by-domain is exercised end-to-end in the stack.
-	r := faviconRouter(nil)
+	r := faviconRouter(nil, newRateLimiter(9999, 9999))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/favicon/example.com", nil))
 	if rec.Code != http.StatusOK {
@@ -58,14 +53,17 @@ func TestFaviconFetchesServesAndCaches(t *testing.T) {
 		t.Errorf("content-type %q, want image/png", ct)
 	}
 
-	// A domain the provider has no icon for -> 404 with a Cache-Control so the
-	// browser (and, with Redis, the server) stops re-asking.
+	// A domain the provider has no icon for -> 200 placeholder instead of 404,
+	// so the browser never logs a resource error.
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/favicon/nowhere.test", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("missing favicon: status %d, want 404", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Errorf("missing favicon: status %d, want 200 placeholder", rec.Code)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc == "" {
-		t.Error("missing favicon: no Cache-Control, browser will re-request every render")
+		t.Error("missing favicon: no Cache-Control")
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Errorf("placeholder content-type %q, want image/png", ct)
 	}
 }

@@ -1,0 +1,10 @@
+# HNTerminal
+
+[Home](https://hnterminal.com/)
+[About](https://github.com/anomalyco/hnmax)
+[Top Stories](https://hnterminal.com/top)
+[New Stories](https://hnterminal.com/new)
+[Best Stories](https://hnterminal.com/best)
+[Ask HN](https://hnterminal.com/ask)
+[Show HN](https://hnterminal.com/show)
+[Jobs](https://hnterminal.com/jobs)

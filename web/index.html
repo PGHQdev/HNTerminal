@@ -9,26 +9,31 @@
       content="HNTerminal — a high-density Hacker News reader: grid layout, live velocity and controversy signals, switchable themes and layouts."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/pwa-192.png" />
+    <meta property="og:site_name" content="HNTerminal" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="HNTerminal — high-density Hacker News reader" />
+    <meta
+      property="og:description"
+      content="HNTerminal — a high-density Hacker News reader: grid layout, live velocity and controversy signals, switchable themes and layouts."
+    />
+    <meta property="og:url" content="https://hnterminal.com/" />
+    <meta property="og:image" content="https://hnterminal.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="HNTerminal — high-density Hacker News reader" />
+    <meta
+      name="twitter:description"
+      content="HNTerminal — a high-density Hacker News reader: grid layout, live velocity and controversy signals, switchable themes and layouts."
+    />
+    <meta name="twitter:image" content="https://hnterminal.com/og-image.png" />
     <title>HNTerminal</title>
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      (() => {
-        const fallback = "akihabara";
-        const valid = new Set([
-          "akihabara", "kanagawa-wave", "sakura", "matcha", "ronin",
-          "ibm-blue", "monokai", "vt100", "amber-crt", "solarized-dark",
-          "classic",
-        ]);
-        let theme = fallback;
-        try {
-          const stored = localStorage.getItem("hnterminal:theme");
-          theme = stored && valid.has(stored) ? stored : fallback;
-        } catch {}
-        document.documentElement.dataset.theme = theme;
-      })();
-    </script>
+    <!-- Sets data-theme before first paint; kept external so it passes script-src 'self'. -->
+    <script src="/theme-bootstrap.js"></script>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

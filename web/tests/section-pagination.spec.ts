@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const ROW_H = 22;
+const ROW_H = 24;
 
 const mk = (start: number, n: number, tags?: (id: number) => string[] | undefined) =>
   Array.from({ length: n }, (_, i) => ({

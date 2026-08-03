@@ -17,8 +17,8 @@
 }
 
 .search-cols.head {
-  height: 22px;
-  line-height: 22px;
+  height: 24px;
+  line-height: 24px;
   color: var(--theme-muted);
   border-bottom: 1px solid var(--theme-rule);
   text-transform: uppercase;
@@ -40,7 +40,7 @@
   }
 
   .search-cols.head {
-    height: 22px;
+    height: 24px;
   }
 
   .title {

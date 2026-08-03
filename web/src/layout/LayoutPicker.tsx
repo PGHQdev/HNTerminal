@@ -29,7 +29,12 @@ export function LayoutPicker(props: LayoutPickerProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Trigger class="theme-trigger" aria-label={`Layout: ${findLayout(props.current).name}`}>
-        LAYOUT {findLayout(props.current).name}
+        <svg class="trigger-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="2" y="2" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <rect x="8.5" y="2" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <rect x="2" y="8.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <rect x="8.5" y="8.5" width="5.5" height="5.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay class="theme-overlay" />

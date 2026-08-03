@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -12,26 +13,22 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// faviconBase is the upstream favicon provider — Google's s2 service, which
-// returns a small pre-sized PNG per domain (or 404 for none), an order of
-// magnitude smaller than a raw .ico. We always fetch from this fixed host with
-// the domain as a query value, never from the domain itself — so a
-// caller-supplied domain can't point our fetch anywhere (no SSRF). Overridden in tests.
 var faviconBase = "https://www.google.com/s2/favicons"
 
-// faviconSize is the requested icon edge in px. Rendered ~13px in the grid; 32
-// stays crisp on retina while keeping each icon well under a KB.
 const faviconSize = "32"
 
-// maxFaviconBytes caps a single icon; favicons are tiny, this just bounds a
-// hostile or broken upstream response.
 const maxFaviconBytes = 64 << 10
 
-// domainRe is the whitelist for the {domain} path param: hostname characters
-// only. It doubles as path-traversal defense before the value reaches faviconBase.
 var domainRe = regexp.MustCompile(`^[a-z0-9.-]+$`)
 
-func faviconHandler(c *cache) http.HandlerFunc {
+// transparentPlaceholder is a 1×1 transparent PNG served on miss or rate-limit
+// so the browser never logs a resource error to the console.
+var transparentPlaceholder = func() []byte {
+	b, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+	return b
+}()
+
+func faviconHandler(c *cache, l *rateLimiter, metric func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		domain := chi.URLParam(req, "domain")
 		if len(domain) > 253 || !domainRe.MatchString(domain) {
@@ -40,45 +37,47 @@ func faviconHandler(c *cache) http.HandlerFunc {
 		}
 		icon := c.getFavicon(req.Context(), domain)
 		if icon == nil { // nothing cached yet
+			if !l.allow(requestClientKey(req), time.Now()) {
+				metric()
+				servePlaceholder(w)
+				return
+			}
 			body, err := fetchFavicon(req.Context(), domain)
 			if err != nil {
 				var upstream *upstreamError
 				if errors.As(err, &upstream) && upstream.Kind == "not_found" {
-					c.setFaviconMiss(req.Context(), domain) // brief negative cache
-					noFavicon(w)
+					c.setFaviconMiss(req.Context(), domain)
+					servePlaceholder(w)
 					return
 				}
 				writeUpstreamError(w, err, "favicon is temporarily unavailable")
 				return
 			}
 			if len(body) == 0 {
-				c.setFaviconMiss(req.Context(), domain) // brief negative cache
-				noFavicon(w)
+				c.setFaviconMiss(req.Context(), domain)
+				servePlaceholder(w)
 				return
 			}
 			c.setFavicon(req.Context(), domain, body)
 			icon = body
-		} else if len(icon) == 0 { // cached miss — don't re-fetch
-			noFavicon(w)
+		} else if len(icon) == 0 { // cached miss — serve the placeholder
+			servePlaceholder(w)
 			return
 		}
-		// The provider returns PNG; serve it as such. Let the browser cache it too.
 		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("Cache-Control", "public, max-age=2592000, immutable")
 		_, _ = w.Write(icon)
 	}
 }
 
-// noFavicon is the "no icon for this domain" response. The Cache-Control lets
-// the browser stop re-requesting it too, so an iconless domain costs one 404.
-func noFavicon(w http.ResponseWriter) {
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	writeError(w, http.StatusNotFound, "not_found", "favicon was not found")
+func servePlaceholder(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=21600")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(transparentPlaceholder)
 }
 
 func fetchFavicon(ctx context.Context, domain string) ([]byte, error) {
-	// domain is whitelisted to hostname chars, all URL-query-safe, so it needs
-	// no escaping; httpClient follows the provider's redirect to the image.
 	url := faviconBase + "?domain=" + domain + "&sz=" + faviconSize
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

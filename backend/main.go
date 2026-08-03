@@ -78,7 +78,7 @@ func main() {
 	// /api/search is uncached — every request is a real Algolia hit — so it
 	// keeps a dedicated middleware limiter separate from the item bucket.
 	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
-	r.With(rateLimitMiddleware(faviconLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/favicon/{domain}", faviconHandler(c))
+	r.Get("/api/favicon/{domain}", faviconHandler(c, faviconLimit, func() { metrics.rateLimitRejects.Add(1) }))
 	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/feedback", feedbackHandler())
 
 	srv := &http.Server{
@@ -159,7 +159,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		if posthogHost == "" {
 			posthogHost = "https://us.i.posthog.com"
 		}
-		connectSrc := "'self'"
+		connectSrc := "'self' https://cloudflareinsights.com"
 		if os.Getenv("POSTHOG_API_KEY") != "" {
 			connectSrc += " " + posthogHost
 			// Always allow both cloud regions so a mis-set HOST still works.

@@ -25,9 +25,6 @@ export function CommandLine(props: {
 
   return (
     <footer class="cmdline" classList={{ "cmdline--multiline": multiline() }}>
-      <div class="cmdline-status" role="status" aria-live="polite">
-        {props.status}
-      </div>
       <label class="cmdline-field">
         <span class="cmdline-prefix" aria-hidden="true">
           {CMDLINE_PREFIX}
@@ -51,6 +48,9 @@ export function CommandLine(props: {
           }}
         />
       </label>
+      <div class="cmdline-status" role="status" aria-live="polite">
+        {props.status}
+      </div>
     </footer>
   );
 }

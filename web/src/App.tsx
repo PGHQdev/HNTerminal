@@ -744,57 +744,59 @@ export function App() {
         </For>
       </nav>
 
-      <Show when={shouldShowInstall({ deferredPrompt: !!deferredPrompt(), dismissed: installDismissed() })}>
-        <p class="msg pwa-install" role="status">
-          Install HNTerminal?{" "}
-          <button type="button" class="linkish" onClick={() => void promptInstall()}>
-            Install
-          </button>
-          {" · "}
-          <button type="button" class="linkish" onClick={dismissInstall}>
-            Not now
-          </button>
-        </p>
-      </Show>
-      <Show when={updateReady()}>
-        <p class="msg pwa-update" role="status">
-          Update available —{" "}
-          <button
-            type="button"
-            class="linkish"
-            onClick={() => {
-              trackPwaUpdate("reloaded");
-              pwa.update();
-              setUpdateReady(false);
-            }}
-          >
-            reload
-          </button>
-        </p>
-      </Show>
-      <Show when={!searchActive() && bannerMessage(bannerKind())}>
-        {(msg) => (
-          <p
-            class="msg"
-            classList={{
-              stale: bannerKind() === "upstream-stale",
-              offline: bannerKind() === "offline-cached" || bannerKind() === "offline-miss",
-            }}
-            role="status"
-          >
-            {msg()}
+      <div class="status-slot">
+        <Show when={shouldShowInstall({ deferredPrompt: !!deferredPrompt(), dismissed: installDismissed() })}>
+          <p class="msg pwa-install" role="status">
+            Install HNTerminal?{" "}
+            <button type="button" class="linkish" onClick={() => void promptInstall()}>
+              Install
+            </button>
+            {" · "}
+            <button type="button" class="linkish" onClick={dismissInstall}>
+              Not now
+            </button>
           </p>
-        )}
-      </Show>
-      <Show when={!searchActive() && sectionError() && bannerKind() !== "offline-miss"}>
-        <p class="msg">Failed to load: {String(sectionError())}</p>
-      </Show>
-      <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
-        <p class="msg">Loading…</p>
-      </Show>
-      <Show when={!searchActive() && !pageInFlight() && !sectionError() && rows().length === 0}>
-        <p class="msg">No stories in this section.</p>
-      </Show>
+        </Show>
+        <Show when={updateReady()}>
+          <p class="msg pwa-update" role="status">
+            Update available —{" "}
+            <button
+              type="button"
+              class="linkish"
+              onClick={() => {
+                trackPwaUpdate("reloaded");
+                pwa.update();
+                setUpdateReady(false);
+              }}
+            >
+              reload
+            </button>
+          </p>
+        </Show>
+        <Show when={!searchActive() && bannerMessage(bannerKind())}>
+          {(msg) => (
+            <p
+              class="msg"
+              classList={{
+                stale: bannerKind() === "upstream-stale",
+                offline: bannerKind() === "offline-cached" || bannerKind() === "offline-miss",
+              }}
+              role="status"
+            >
+              {msg()}
+            </p>
+          )}
+        </Show>
+        <Show when={!searchActive() && sectionError() && bannerKind() !== "offline-miss"}>
+          <p class="msg">Failed to load: {String(sectionError())}</p>
+        </Show>
+        <Show when={!searchActive() && pageInFlight() && accumulated().length === 0}>
+          <p class="msg">Loading…</p>
+        </Show>
+        <Show when={!searchActive() && !pageInFlight() && !sectionError() && rows().length === 0}>
+          <p class="msg">No stories in this section.</p>
+        </Show>
+      </div>
 
       <Show
         when={searchActive()}

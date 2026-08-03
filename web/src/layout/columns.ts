@@ -1,6 +1,6 @@
 // ROW_H is the desktop row height: single line, ellipsized title. Density
 // comes from structure (ruled grid, aligned columns), not from wrapping.
-export const ROW_H = 22;
+export const ROW_H = 24;
 
 // Mobile rows are taller but not by much: 36px holds a 2-line title clamp
 // (12px font x 1.25 line-height = 30px of text + 3px vertical breathing room

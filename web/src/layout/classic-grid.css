@@ -17,8 +17,8 @@
 }
 
 .grid-cols.head {
-  height: 22px;
-  line-height: 22px;
+  height: 24px;
+  line-height: 24px;
   color: var(--theme-muted);
   border-bottom: 1px solid var(--theme-rule);
   text-transform: uppercase;
@@ -31,7 +31,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  min-width: 0;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   font: inherit;
   color: inherit;
@@ -110,6 +111,11 @@
   color: var(--theme-selection-fg);
 }
 
+.row.selected :is(.tag, .cluster) {
+  color: var(--theme-selection-fg);
+  border-color: color-mix(in srgb, var(--theme-selection-fg) 55%, transparent);
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -165,10 +171,11 @@
     display: none;
   }
 
-  /* Head stays 22px: .grid-cols.head (0-2-0) already wins over .grid-cols
+  /* Head stays <ROW_H>px: .grid-cols.head (0-2-0) already wins over .grid-cols
      (0-1-0), but spell it out so the intent survives later edits. */
+  /* Head stays <ROW_H>px so header buttons are full-height. */
   .grid-cols.head {
-    height: 22px;
+    height: 24px;
   }
 
   .title {
@@ -225,6 +232,7 @@
 
 .cmt {
   font: inherit;
+  min-height: 24px;
   color: var(--theme-link);
   background: none;
   border: 0;

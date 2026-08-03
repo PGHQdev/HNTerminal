@@ -252,10 +252,16 @@
   --theme-artwork: none;
 }
 
-:root[data-theme="akihabara"] .brand-mark,
-:root[data-theme="akihabara"] .theme-trigger:focus-visible {
+:root[data-theme="akihabara"] .brand-mark {
   text-shadow: 0 0 5px currentColor, 0 0 12px currentColor;
+}
+
+:root[data-theme="akihabara"] .theme-trigger:focus-visible {
   box-shadow: 0 0 8px color-mix(in srgb, var(--theme-focus) 55%, transparent);
+}
+
+:root[data-theme="akihabara"] .theme-trigger:focus-visible .trigger-icon {
+  filter: drop-shadow(0 0 4px var(--theme-focus)) drop-shadow(0 0 10px var(--theme-focus));
 }
 
 :root[data-theme="kanagawa-wave"] .row {

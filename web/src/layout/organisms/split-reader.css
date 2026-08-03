@@ -39,7 +39,7 @@
   display: grid;
   grid-template-columns: 3ch minmax(0, 1fr) 5ch 5ch 5ch 14ch;
   gap: 1ch;
-  height: var(--row-h, 22px);
+  height: var(--row-h, 24px);
   padding: 0 1ch;
   border-bottom: 1px solid var(--theme-rule);
   cursor: default;

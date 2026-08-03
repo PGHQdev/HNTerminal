@@ -20,3 +20,4 @@ build/
 .scratch/
 .superpowers/
 backend/hnterminal.db*
+*.jsonl
