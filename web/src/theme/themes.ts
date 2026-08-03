@@ -15,7 +15,7 @@ export type ThemeDefinition = {
   swatches: readonly [string, string, string, string, string];
 };
 
-export const DEFAULT_THEME: ThemeId = "akihabara";
+export const DEFAULT_THEME: ThemeId = "monokai";
 
 export const THEMES: readonly ThemeDefinition[] = [
   { id: "akihabara", name: "Akihabara", collection: "japan", mode: "dark", swatches: ["#030712", "#FF3B1F", "#36E7FF", "#FFE66A", "#FF55BD"] },
