@@ -1,6 +1,7 @@
 import type { CommandContext, CommandDef, DispatchResult } from "./types";
+import { SECTION_KEYS, isSectionKey } from "../section/sections";
 
-export const SECTION_KEYS = ["top", "new", "best", "ask", "show", "jobs"] as const;
+export { SECTION_KEYS };
 
 function runSearch(ctx: CommandContext, args: string[]): DispatchResult {
   ctx.enterSearch(args.join(" "));
@@ -13,7 +14,7 @@ function runSection(ctx: CommandContext, args: string[]): DispatchResult {
     return { kind: "status", message: "section: unknown", clearPrompt: false };
   }
   const key = raw.toLowerCase();
-  if (!SECTION_KEYS.includes(key as (typeof SECTION_KEYS)[number])) {
+  if (!isSectionKey(key)) {
     return { kind: "status", message: `section: unknown ${raw}`, clearPrompt: false };
   }
   ctx.setSection(key);

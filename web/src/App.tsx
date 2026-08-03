@@ -8,6 +8,7 @@ import {
   For,
   Show,
 } from "solid-js";
+import { useNavigate, useParams } from "@solidjs/router";
 import { Dialog } from "@kobalte/core/dialog";
 import { type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
 import { CommandLine, type CommandLineHandle } from "./layout/molecules/CommandLine";
@@ -24,6 +25,13 @@ import {
   shouldPrefetchNext,
   type SectionPageResponse,
 } from "./section/pagination";
+import {
+  DEFAULT_SECTION,
+  SECTIONS,
+  isSectionKey,
+  sectionPath,
+  type SectionKey,
+} from "./section/sections";
 import { nextSort, sortStories, type SortKey, type SortState } from "./layout/sort";
 import { createThemePreference, type ThemeStorage } from "./theme/themePreference";
 import { isThemeId, type ThemeId } from "./theme/themes";
@@ -97,21 +105,10 @@ function hitToStory(hit: SearchHit): Story {
 type SectionPayload = SectionPageResponse & { stale: boolean };
 type TopicCount = { tag: string; count: number };
 
-// Fixed enumeration — mirrors the backend section table (a small stable set,
-// not worth an endpoint just to fetch six constants).
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
-
-const SECTIONS = [
-  { key: "top", label: "Top" },
-  { key: "new", label: "New" },
-  { key: "best", label: "Best" },
-  { key: "ask", label: "Ask" },
-  { key: "show", label: "Show" },
-  { key: "jobs", label: "Jobs" },
-];
 
 async function fetchTopics(key: string): Promise<TopicCount[]> {
   const res = await fetch(`/api/topics/${key}`);
@@ -164,6 +161,8 @@ function persistHighwater(ids: number[]) {
 }
 
 export function App() {
+  const params = useParams<{ section?: string }>();
+  const navigate = useNavigate();
   const storage = safeLocalStorage() ?? { getItem: () => null, setItem: () => undefined };
   const pwa = getPwa();
   const [online, setOnline] = createSignal(navigator.onLine);
@@ -196,8 +195,25 @@ export function App() {
     if (prev !== next) trackLayoutChange(prev, next);
   };
 
-  // Section is in-memory state, not a route — switching refetches, no navigation.
-  const [section, setSection] = createSignal("top");
+  // Section is the URL path (/top, /ask, …). Unknown segments soft-fallback to /top.
+  const section = createMemo((): SectionKey => {
+    const raw = params.section;
+    return isSectionKey(raw) ? raw : DEFAULT_SECTION;
+  });
+  const setSection = (key: string) => {
+    if (!isSectionKey(key) || key === section()) return;
+    navigate(sectionPath(key));
+  };
+  createEffect(() => {
+    const raw = params.section;
+    if (raw != null && !isSectionKey(raw)) {
+      navigate(sectionPath(DEFAULT_SECTION), { replace: true });
+    }
+  });
+  createEffect(() => {
+    const sec = SECTIONS.find((s) => s.key === section());
+    document.title = sec ? `HNTerminal — ${sec.label}` : "HNTerminal";
+  });
   // Keyboard cursor: which row j/k selection sits on. Reset on section switch,
   // since the list underneath changes.
   const [cursor, setCursor] = createSignal(0);
@@ -468,7 +484,7 @@ export function App() {
       parts.push("esc exits");
       return parts.join(" · ");
     }
-    const parts = [section()];
+    const parts: string[] = [section()];
     const loaded = accumulated().length;
     const tot = total();
     if (tot > loaded) parts.push(`loaded ${loaded} of ${tot}`);

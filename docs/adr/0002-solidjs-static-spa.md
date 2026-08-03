@@ -17,12 +17,14 @@ SolidJS as a static SPA built with Vite — explicitly **not** SolidStart. Suppo
   keyboard navigation, so the CJK-inspired layout keeps full control of markup and CSS.
 - **Layout:** hand-rolled CSS with CSS variables for the ruled grid, medal coloring, and heat
   tints. No component library provides this.
-- **Router:** `@solidjs/router` only if real URLs are needed; section and filter switches are
-  in-memory state, not routes.
+- **Router:** `@solidjs/router` for section paths (`/top`, `/new`, `/best`, `/ask`, `/show`,
+  `/jobs`). Topic filters and story detail remain in-memory state, not routes. `/` redirects
+  to `/top`; unknown paths soft-fallback to `/top`.
 
 ## Consequences
 
-- Navigation stays instant; section/filter switches are in-memory, no per-navigation fetch.
+- Section switches update the URL (push) so tabs and `[`/`]` are shareable and back/forward works.
+- Navigation stays client-side; no per-navigation SSR fetch.
 - No SSR runtime to operate alongside the Go backend.
 
 ## Alternatives considered
