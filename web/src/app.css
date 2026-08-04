@@ -466,6 +466,19 @@ body {
   accent-color: var(--theme-link);
 }
 
+.wl-privacy {
+  margin: 8px 0 0;
+  color: var(--theme-muted);
+  font-size: 10px;
+}
+.wl-privacy a {
+  color: var(--theme-muted);
+}
+.wl-privacy a:hover,
+.wl-privacy a:focus-visible {
+  color: var(--theme-link);
+}
+
 .freq-send:disabled {
   color: var(--theme-muted);
   background: var(--theme-surface);

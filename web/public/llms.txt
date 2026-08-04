@@ -1,7 +1,7 @@
 # HNTerminal
 
 [Home](https://hnterminal.com/)
-[About](https://github.com/anomalyco/hnmax)
+[About](https://hnterminal.com/about)
 [Top Stories](https://hnterminal.com/top)
 [New Stories](https://hnterminal.com/new)
 [Best Stories](https://hnterminal.com/best)

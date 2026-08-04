@@ -120,6 +120,9 @@ export function WaitlistDialog(props: {
             />
             {group("hn types", HN_TYPES)}
             {group("topics", TOPICS)}
+            <p class="wl-privacy">
+              Used only for these alerts — see the <a href="/privacy">privacy policy</a>.
+            </p>
             <div class="freq-footer">
               <Show when={state() === "error"}>
                 <span class="freq-error">Couldn't join — try again in a moment.</span>
