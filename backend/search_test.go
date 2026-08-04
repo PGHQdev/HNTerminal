@@ -23,7 +23,7 @@ func TestSearchShortQueryNoUpstream(t *testing.T) {
 	for _, q := range []string{"", " ", "a", " a "} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/search?q="+strings.ReplaceAll(q, " ", "%20"), nil)
-		searchHandler()(rec, req)
+		searchHandler(nil)(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("q=%q status = %d, want 200", q, rec.Code)
 		}
@@ -65,7 +65,7 @@ func TestSearchMapsAlgoliaHits(t *testing.T) {
 	t.Cleanup(func() { algoliaBase = prev })
 
 	rec := httptest.NewRecorder()
-	searchHandler()(rec, httptest.NewRequest(http.MethodGet, "/api/search?q=hello", nil))
+	searchHandler(nil)(rec, httptest.NewRequest(http.MethodGet, "/api/search?q=hello", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 body=%s", rec.Code, rec.Body.String())
 	}
@@ -96,7 +96,7 @@ func TestSearchUpstreamError(t *testing.T) {
 	t.Cleanup(func() { algoliaBase = prev })
 
 	rec := httptest.NewRecorder()
-	searchHandler()(rec, httptest.NewRequest(http.MethodGet, "/api/search?q=hello", nil))
+	searchHandler(nil)(rec, httptest.NewRequest(http.MethodGet, "/api/search?q=hello", nil))
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
 	}

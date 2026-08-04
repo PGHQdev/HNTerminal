@@ -12,7 +12,9 @@ package main
 // verified with live test submissions 2026-08-03.
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -90,11 +92,21 @@ func feedbackHandler() http.HandlerFunc {
 // relayFeedbackForm posts the entry values to the Google Form. On failure it
 // writes the error response and returns false.
 func relayFeedbackForm(w http.ResponseWriter, req *http.Request, form url.Values) bool {
-	upReq, err := http.NewRequestWithContext(req.Context(), http.MethodPost, feedbackFormAction, strings.NewReader(form.Encode()))
+	if err := postFeedbackForm(req.Context(), form); err != nil {
+		writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
+		return false
+	}
+	return true
+}
+
+// postFeedbackForm posts the entry values to the Google Form and reports the
+// outcome without touching the response, so callers can treat the relay as
+// best-effort (waitlist) or fatal (feedback). Failures are logged here.
+func postFeedbackForm(ctx context.Context, form url.Values) error {
+	upReq, err := http.NewRequestWithContext(ctx, http.MethodPost, feedbackFormAction, strings.NewReader(form.Encode()))
 	if err != nil {
 		log.Printf("feedback: build upstream request: %v", err)
-		writeError(w, http.StatusInternalServerError, "internal", "could not relay feedback")
-		return false
+		return err
 	}
 	upReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	upReq.Header.Set("User-Agent", "HNTerminal/1.0 (+feedback relay)")
@@ -102,8 +114,7 @@ func relayFeedbackForm(w http.ResponseWriter, req *http.Request, form url.Values
 	resp, err := httpClient.Do(upReq)
 	if err != nil {
 		log.Printf("feedback: upstream: %v", err)
-		writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
-		return false
+		return err
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
@@ -112,10 +123,9 @@ func relayFeedbackForm(w http.ResponseWriter, req *http.Request, form url.Values
 	// non-2xx, so status is the honest signal here.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		log.Printf("feedback: upstream status %d", resp.StatusCode)
-		writeError(w, http.StatusBadGateway, "upstream_unavailable", "feedback could not be delivered; try again later")
-		return false
+		return fmt.Errorf("feedback upstream status %d", resp.StatusCode)
 	}
-	return true
+	return nil
 }
 
 func clampStr(s string, max int) string {

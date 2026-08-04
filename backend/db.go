@@ -68,6 +68,13 @@ CREATE TABLE IF NOT EXISTS story_clusters (
   story_id     INTEGER PRIMARY KEY,
   cluster_size INTEGER NOT NULL CHECK (cluster_size > 1)
 );
+CREATE TABLE IF NOT EXISTS waitlist_signups (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  email      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  interests  TEXT NOT NULL DEFAULT '',
+  relayed    INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,
   applied_at INTEGER NOT NULL

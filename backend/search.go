@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // SearchHit is one story result from the Algolia proxy.
@@ -42,7 +44,9 @@ type algoliaSearchResponse struct {
 	NbPages int `json:"nbPages"`
 }
 
-func searchHandler() http.HandlerFunc {
+var searchFlights singleflight.Group
+
+func searchHandler(c *cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		q := strings.TrimSpace(req.URL.Query().Get("q"))
 		if len(q) < 2 {
@@ -56,13 +60,31 @@ func searchHandler() http.HandlerFunc {
 				page = n
 			}
 		}
-		resp, err := fetchAlgoliaSearch(req.Context(), q, page)
+		if cached := c.getSearch(req.Context(), q, page); cached != nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(cached)
+			return
+		}
+		// Same-query bursts (launch-day crowds typing the same terms) collapse
+		// to one Algolia call; the payload is cached for the stragglers.
+		value, err, _ := searchFlights.Do(searchKey(q, page), func() (any, error) {
+			resp, err := fetchAlgoliaSearch(req.Context(), q, page)
+			if err != nil {
+				return nil, err
+			}
+			payload, err := json.Marshal(resp)
+			if err != nil {
+				return nil, err
+			}
+			c.setSearch(req.Context(), q, page, payload)
+			return payload, nil
+		})
 		if err != nil {
 			writeUpstreamError(w, err, "search is temporarily unavailable")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(resp)
+		_, _ = w.Write(value.([]byte))
 	}
 }
 

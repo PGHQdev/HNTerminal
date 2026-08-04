@@ -76,10 +76,10 @@ func main() {
 	r.Get("/api/item/{id}", itemHandler(c, itemLimit, func() { metrics.rateLimitRejects.Add(1) }))
 	// /api/search is uncached — every request is a real Algolia hit — so it
 	// keeps a dedicated middleware limiter separate from the item bucket.
-	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler())
+	r.With(rateLimitMiddleware(searchLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/search", searchHandler(c))
 	r.Get("/api/favicon/{domain}", faviconHandler(c, faviconLimit, func() { metrics.rateLimitRejects.Add(1) }))
 	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/feedback", feedbackHandler())
-	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/waitlist", waitlistHandler())
+	r.With(rateLimitMiddleware(feedbackLimit, func() { metrics.rateLimitRejects.Add(1) })).Post("/api/waitlist", waitlistHandler(db))
 
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),

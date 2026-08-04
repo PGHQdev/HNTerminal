@@ -133,7 +133,7 @@ func TestSearchLimiterUnchangedAt30Burst6(t *testing.T) {
 
 	searchLimit := newRateLimiter(30, 6)
 	var rejects int32
-	h := rateLimitMiddleware(searchLimit, func() { atomic.AddInt32(&rejects, 1) })(searchHandler())
+	h := rateLimitMiddleware(searchLimit, func() { atomic.AddInt32(&rejects, 1) })(searchHandler(nil))
 
 	ok := 0
 	for i := 0; i < 7; i++ {

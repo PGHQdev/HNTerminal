@@ -19,6 +19,11 @@ const (
 	sectionTTL = 5 * time.Minute
 	itemTTL    = 10 * time.Minute
 
+	// searchTTL is short: results for a repeated query (launch-day crowds
+	// searching the same terms) can be a couple of minutes stale without
+	// anyone noticing, and it keeps per-request Algolia calls off the hot path.
+	searchTTL = 2 * time.Minute
+
 	// faviconTTL is long: a site's favicon changes rarely, a stale one is only
 	// cosmetic, and each cached icon is sub-KB — so hold them for weeks and let
 	// LRU eviction, not the clock, reclaim the cold ones under memory pressure.
@@ -72,6 +77,8 @@ func (c *cache) get(ctx context.Context, key string) []byte {
 			cacheType = "item"
 		case strings.HasPrefix(key, "hnterminal:favicon:"):
 			cacheType = "favicon"
+		case strings.HasPrefix(key, "hnterminal:search:"):
+			cacheType = "search"
 		}
 		trackCacheMiss(cacheType)
 		if err != redis.Nil {
@@ -128,6 +135,18 @@ func (c *cache) getItem(ctx context.Context, id int) []byte {
 
 func (c *cache) setItem(ctx context.Context, id int, payload []byte) {
 	c.set(ctx, itemKey(id), payload, itemTTL)
+}
+
+func searchKey(q string, page int) string {
+	return fmt.Sprintf("hnterminal:search:v1:%d:%s", page, strings.ToLower(q))
+}
+
+func (c *cache) getSearch(ctx context.Context, q string, page int) []byte {
+	return c.get(ctx, searchKey(q, page))
+}
+
+func (c *cache) setSearch(ctx context.Context, q string, page int, payload []byte) {
+	c.set(ctx, searchKey(q, page), payload, searchTTL)
 }
 
 func (c *cache) close() error {
