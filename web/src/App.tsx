@@ -13,6 +13,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import { type ClassicGridHandle } from "./layout/organisms/ClassicGrid";
 import { CommandLine, type CommandLineHandle } from "./layout/molecules/CommandLine";
 import { SearchResults, type SearchResultsHandle } from "./layout/organisms/SearchResults";
+import { BrandMark } from "./layout/atoms/BrandMark";
 import { ROW_H } from "./layout/columns";
 import { fmtAge } from "./layout/format";
 import type { Story } from "./layout/types";
@@ -681,7 +682,9 @@ export function App() {
     <main class="app" style={{ "--row-h": `${ROW_H}px` }}>
       <header class="topbar">
         <span class="brand" aria-label="Hacker News Terminal">
-          <span class="brand-mark" aria-hidden="true">Y</span>
+          <span class="brand-mark" aria-hidden="true">
+            <BrandMark />
+          </span>
           <span class="brand-wordmark">HACKER NEWS TERMINAL</span>
         </span>
         <nav class="tabs" role="tablist">

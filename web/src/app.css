@@ -82,6 +82,12 @@ body {
   border: 1px solid var(--theme-brand-mark);
 }
 
+.brand-glyph {
+  width: 0.85em;
+  height: 0.85em;
+  shape-rendering: crispEdges;
+}
+
 .brand-wordmark {
   min-width: 0;
   overflow: hidden;
