@@ -65,7 +65,7 @@ func main() {
 	sectionLimit := newRateLimiter(sectionRatePerMinute, sectionRateBurst)
 	itemLimit := newRateLimiter(30, 6)
 	searchLimit := newRateLimiter(30, 6)
-	faviconLimit := newRateLimiter(120, 20)
+	faviconLimit := newRateLimiter(faviconRatePerMinute, faviconRateBurst)
 	// Feedback is a human typing a message, not a poll: one per 10s, burst 3.
 	feedbackLimit := newRateLimiter(6, 3)
 	r.With(rateLimitMiddleware(sectionLimit, func() { metrics.rateLimitRejects.Add(1) })).Get("/api/section/{section}", sectionHandler(db, c, memory))
