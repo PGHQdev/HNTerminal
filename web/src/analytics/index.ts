@@ -63,6 +63,7 @@ export function initAnalytics(): void {
       api_host: POSTHOG_HOST,
       persistence: "localStorage",
       capture_pageview: false,
+      capture_exceptions: true,
       respect_dnt: true,
     });
     client = posthog;
