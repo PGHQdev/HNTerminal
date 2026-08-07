@@ -14,7 +14,7 @@ export type FontDefinition = {
   stack: string;
 };
 
-export const DEFAULT_FONT: FontId = "sans";
+export const DEFAULT_FONT: FontId = "mono";
 
 export const SANS_STACK = '-apple-system, "Segoe UI", system-ui, sans-serif';
 export const MONO_STACK = 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';

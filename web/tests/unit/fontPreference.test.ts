@@ -30,9 +30,9 @@ function fakeStorage(initial: string | null = null) {
 }
 
 describe("font registry", () => {
-  test("ships the two stack-only fonts with sans as default", () => {
+  test("ships the two stack-only fonts with mono as default", () => {
     expect(FONT_IDS).toEqual(["sans", "mono"]);
-    expect(DEFAULT_FONT).toBe("sans");
+    expect(DEFAULT_FONT).toBe("mono");
     expect(FONTS.every((font) => font.stack.length > 0)).toBe(true);
   });
 
@@ -71,8 +71,8 @@ describe("font preference", () => {
   test("falls back when the stored value is empty after normalizing", () => {
     const root = fakeRoot();
     const preference = createFontPreference({ root, storage: fakeStorage('";{}') });
-    expect(preference.current).toBe("sans");
-    expect(root.dataset.font).toBe("sans");
+    expect(preference.current).toBe("mono");
+    expect(root.dataset.font).toBe("mono");
   });
 
   test("applies in memory when storage reads and writes throw", () => {
@@ -82,10 +82,10 @@ describe("font preference", () => {
       setItem: () => { throw new Error("blocked"); },
     };
     const preference = createFontPreference({ root, storage });
-    expect(preference.current).toBe("sans");
-    preference.select("mono");
     expect(preference.current).toBe("mono");
-    expect(root.dataset.font).toBe("mono");
+    preference.select("sans");
+    expect(preference.current).toBe("sans");
+    expect(root.dataset.font).toBe("sans");
   });
 
   test("persists an explicitly selected font and ignores empty input", () => {

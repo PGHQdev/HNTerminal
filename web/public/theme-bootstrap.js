@@ -1,5 +1,5 @@
 (() => {
-  const fallback = "akihabara";
+  const fallback = "monokai";
   const valid = new Set([
     "akihabara", "kanagawa-wave", "sakura", "matcha", "ronin",
     "ibm-blue", "monokai", "vt100", "amber-crt", "solarized-dark",
@@ -19,17 +19,23 @@
     sans: '-apple-system, "Segoe UI", system-ui, sans-serif',
     mono: monoStack,
   };
+  let font = "mono";
   try {
-    const font = localStorage.getItem("hnterminal:font");
-    if (font && font !== "sans") {
-      const root = document.documentElement;
-      if (stacks[font]) {
-        root.dataset.font = font;
-        root.style.setProperty("--app-font", stacks[font]);
-      } else {
-        root.dataset.font = "custom";
-        root.style.setProperty("--app-font", '"' + font.replace(/["';:{}()<>\\/]/g, "") + '", ' + monoStack);
-      }
-    }
+    const storedFont = localStorage.getItem("hnterminal:font");
+    if (storedFont) font = storedFont;
   } catch {}
+  const root = document.documentElement;
+  if (stacks[font]) {
+    root.dataset.font = font;
+    root.style.setProperty("--app-font", stacks[font]);
+  } else {
+    const cleaned = font.replace(/["';:{}()<>\\/]/g, "").trim();
+    if (cleaned) {
+      root.dataset.font = "custom";
+      root.style.setProperty("--app-font", '"' + cleaned + '", ' + monoStack);
+    } else {
+      root.dataset.font = "mono";
+      root.style.setProperty("--app-font", monoStack);
+    }
+  }
 })();

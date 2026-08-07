@@ -1,8 +1,8 @@
 :root {
   /* --row-h is injected from App.tsx (ROW_H) so JS and CSS stay in sync. */
   /* --app-font is applied by fontPreference (and theme-bootstrap.js before
-     first paint); the fallback list is the "sans" stack from fonts.ts. */
-  font-family: var(--app-font, -apple-system, "Segoe UI", system-ui, sans-serif);
+     first paint); the fallback list is the "mono" default stack from fonts.ts. */
+  font-family: var(--app-font, ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace);
   font-size: 12px;
   color: var(--theme-fg);
 }

@@ -53,10 +53,10 @@ test("applies a valid saved theme during boot", async ({ page }) => {
   await expect(page.locator(".row").first()).toBeVisible();
 });
 
-test("falls back to Akihabara for an invalid saved theme", async ({ page }) => {
+test("falls back to Monokai for an invalid saved theme", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("hnterminal:theme", "matrix"));
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "akihabara");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "monokai");
 });
 
 test("still renders when storage access throws", async ({ page }) => {
@@ -65,7 +65,7 @@ test("still renders when storage access throws", async ({ page }) => {
     Storage.prototype.setItem = () => { throw new Error("blocked"); };
   });
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "akihabara");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "monokai");
   await expect(page.locator(".row").first()).toBeVisible();
 });
 
@@ -74,7 +74,7 @@ test("still renders when the localStorage getter throws", async ({ page }) => {
     Object.defineProperty(window, "localStorage", { configurable: true, get: () => { throw new Error("blocked"); } });
   });
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "akihabara");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "monokai");
   await expect(page.locator(".row").first()).toBeVisible();
 });
 
@@ -85,7 +85,7 @@ test("lists all themes in three named groups", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Japan" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("group", { name: "Classic Terminal" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("group", { name: "Hacker News" }).getByRole("radio")).toHaveCount(1);
-  await expect(page.getByRole("radio", { name: /Akihabara/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: /Monokai/ })).toHaveAttribute("aria-checked", "true");
 });
 
 test("selects with the keyboard, persists, and restores trigger focus", async ({ page }) => {
@@ -105,21 +105,21 @@ test("Escape closes without applying a focused option", async ({ page }) => {
   await page.getByRole("radio", { name: /^Classic\b/ }).focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Choose theme" })).toBeHidden();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "akihabara");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "monokai");
 });
 
 test("arrow keys wrap through options and Enter confirms", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("t");
-  await expect(page.getByRole("radio", { name: /^Akihabara\b/ })).toBeFocused();
+  await expect(page.getByRole("radio", { name: /^Monokai\b/ })).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("radio", { name: /^Classic\b/ })).toBeFocused();
+  await expect(page.getByRole("radio", { name: /^IBM Blue\b/ })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("radio", { name: /^Akihabara\b/ })).toBeFocused();
+  await expect(page.getByRole("radio", { name: /^Monokai\b/ })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("radio", { name: /^Kanagawa Wave\b/ })).toBeFocused();
+  await expect(page.getByRole("radio", { name: /^VT100\b/ })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "kanagawa-wave");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "vt100");
 });
 
 test("theme shortcut is inert while a story detail owns the keyboard", async ({ page }) => {
