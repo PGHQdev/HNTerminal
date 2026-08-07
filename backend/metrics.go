@@ -45,11 +45,9 @@ func (w *metricWriter) Write(p []byte) (int, error) {
 
 func metricsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		start := time.Now()
 		metrics.requests.Add(1)
 		mw := &metricWriter{ResponseWriter: w}
 		next.ServeHTTP(mw, req)
-		elapsed := time.Since(start).Seconds() * 1000
 		metrics.responses.Add(1)
 		if mw.status == 0 {
 			mw.status = http.StatusOK
@@ -65,9 +63,6 @@ func metricsMiddleware(next http.Handler) http.Handler {
 		if mw.status >= 400 {
 			metrics.requestErrors.Add(1)
 		}
-		// Track request in PostHog (sampled).
-		clientIP := requestClientKey(req)
-		trackBackendRequest(req.Method, req.URL.Path, mw.status, elapsed, clientIP)
 	})
 }
 

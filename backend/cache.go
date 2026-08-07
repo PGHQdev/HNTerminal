@@ -68,19 +68,6 @@ func (c *cache) get(ctx context.Context, key string) []byte {
 	b, err := c.rdb.Get(ctx, key).Bytes()
 	if err != nil {
 		metrics.cacheMisses.Add(1)
-		// Determine cache type for analytics.
-		cacheType := "unknown"
-		switch {
-		case strings.HasPrefix(key, "hnterminal:list:"):
-			cacheType = "section"
-		case strings.HasPrefix(key, "hnterminal:tree:v4:"):
-			cacheType = "item"
-		case strings.HasPrefix(key, "hnterminal:favicon:"):
-			cacheType = "favicon"
-		case strings.HasPrefix(key, "hnterminal:search:"):
-			cacheType = "search"
-		}
-		trackCacheMiss(cacheType)
 		if err != redis.Nil {
 			metrics.cacheErrors.Add(1)
 			log.Printf("event=cache_read_error key=%s err=%v", key, err)

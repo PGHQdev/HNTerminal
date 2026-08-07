@@ -22,9 +22,6 @@ var phClient ph.Client
 var phOnce sync.Once
 var phEnabled bool
 
-// phSampleRate controls event sampling for high-frequency events (requests).
-var phSampleRate = 0.1
-
 func initPostHog() {
 	phOnce.Do(func() {
 		if os.Getenv("POSTHOG_ENABLED") == "false" {
@@ -38,11 +35,6 @@ func initPostHog() {
 		host := os.Getenv("POSTHOG_HOST")
 		if host == "" {
 			host = "https://us.i.posthog.com"
-		}
-		if v := os.Getenv("POSTHOG_SAMPLE_RATE"); v != "" {
-			if f, err := parseSampleRate(v); err == nil {
-				phSampleRate = f
-			}
 		}
 		disableGeo := true
 		config := ph.Config{
@@ -58,7 +50,7 @@ func initPostHog() {
 		}
 		phClient = client
 		phEnabled = true
-		log.Printf("analytics: enabled (host=%s, sample_rate=%.2f)", host, phSampleRate)
+		log.Printf("analytics: enabled (host=%s)", host)
 	})
 }
 
@@ -66,17 +58,6 @@ func closePostHog() {
 	if phClient != nil {
 		phClient.Close()
 	}
-}
-
-func parseSampleRate(s string) (float64, error) {
-	var f float64
-	if _, err := fmt.Sscanf(s, "%f", &f); err != nil {
-		return 0, err
-	}
-	if f < 0 || f > 1 {
-		return 0.1, nil
-	}
-	return f, nil
 }
 
 // isAnalyticsEnabled returns true when PostHog is initialized and ready.
@@ -109,6 +90,8 @@ func captureEvent(e phEvent) {
 	if e.Properties == nil {
 		e.Properties = make(map[string]any)
 	}
+	// Personless events: keep ops events out of the Persons/activity view.
+	e.Properties["$process_person_profile"] = false
 	if err := phClient.Enqueue(ph.Capture{
 		DistinctId: e.DistinctID,
 		Event:      e.Event,
@@ -118,33 +101,11 @@ func captureEvent(e phEvent) {
 	}
 }
 
-// sampleEvent returns true for events that pass the sampling rate.
-func sampleEvent() bool {
-	return float64(time.Now().UnixNano()%1000)/1000 < phSampleRate
-}
-
 // ── Domain events ────────────────────────────────────────────────────
 
-// TrackBackendRequest logs an HTTP request event (sampled).
-func trackBackendRequest(method, path string, status int, durationMs float64, clientIP string) {
-	if !sampleEvent() {
-		return
-	}
-	captureEvent(phEvent{
-		Event:      "backend_request",
-		DistinctID: "backend",
-		Properties: map[string]any{
-			"method":      method,
-			"path":        path,
-			"status":      status,
-			"duration_ms": durationMs,
-			"client_ip":   hashIP(clientIP),
-		},
-	})
-}
-
-// TrackPollTick logs a poller completion event.
-func trackPollTick(section string, storyCount int, durationMs float64, success bool) {
+// TrackPollFailure logs a failed poller tick. Successful ticks are counted
+// in /internal/metrics only.
+func trackPollFailure(section string, storyCount int, durationMs float64) {
 	captureEvent(phEvent{
 		Event:      "backend_poll_tick",
 		DistinctID: "backend",
@@ -152,18 +113,7 @@ func trackPollTick(section string, storyCount int, durationMs float64, success b
 			"section":     section,
 			"story_count": storyCount,
 			"duration_ms": durationMs,
-			"success":     success,
-		},
-	})
-}
-
-// TrackCacheMiss logs a cache miss event.
-func trackCacheMiss(cacheType string) {
-	captureEvent(phEvent{
-		Event:      "backend_cache_miss",
-		DistinctID: "backend",
-		Properties: map[string]any{
-			"cache_type": cacheType,
+			"success":     false,
 		},
 	})
 }

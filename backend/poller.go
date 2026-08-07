@@ -116,7 +116,7 @@ func (p *poller) tick(ctx context.Context) {
 		}
 		log.Printf("event=poll_tick outcome=fetch_failed depth=%d duration_ms=%d err=%v", p.depth, elapsedMillis(), err)
 		for _, sec := range sections {
-			trackPollTick(sec.Key, 0, float64(time.Since(started).Milliseconds()), false)
+			trackPollFailure(sec.Key, 0, float64(time.Since(started).Milliseconds()))
 		}
 		return
 	}
@@ -138,7 +138,7 @@ func (p *poller) tick(ctx context.Context) {
 		durationMs := float64(time.Since(started).Milliseconds())
 		log.Printf("event=poll_tick outcome=record_failed depth=%d stories=%d duration_ms=%d err=%v", p.depth, len(all), elapsedMillis(), err)
 		for _, sec := range sections {
-			trackPollTick(sec.Key, len(bySection[sec.Key]), durationMs, false)
+			trackPollFailure(sec.Key, len(bySection[sec.Key]), durationMs)
 		}
 		return
 	}
@@ -160,9 +160,4 @@ func (p *poller) tick(ctx context.Context) {
 	metrics.pollSuccess.Add(1)
 	metrics.snapshots.Add(int64(len(all)))
 	log.Printf("event=poll_tick outcome=ok depth=%d stories=%d sections=%d pruned=%d duration_ms=%d", p.depth, len(all), len(bySection), pruned, elapsedMillis())
-	// Track successful poll tick per section.
-	durationMs := float64(time.Since(started).Milliseconds())
-	for _, sec := range sections {
-		trackPollTick(sec.Key, len(bySection[sec.Key]), durationMs, true)
-	}
 }
