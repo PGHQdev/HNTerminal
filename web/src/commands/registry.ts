@@ -45,6 +45,18 @@ function runLayout(ctx: CommandContext, args: string[]): DispatchResult {
   return { kind: "status", message: id, clearPrompt: true };
 }
 
+function runFont(ctx: CommandContext, args: string[]): DispatchResult {
+  if (args.length === 0) {
+    ctx.openFontPicker();
+    return { kind: "status", message: "font", clearPrompt: true };
+  }
+  const applied = ctx.setFont(args.join(" "));
+  if (!applied) {
+    return { kind: "status", message: `font: unknown ${args.join(" ")}`, clearPrompt: false };
+  }
+  return { kind: "status", message: applied, clearPrompt: true };
+}
+
 function runClear(ctx: CommandContext): DispatchResult {
   if (ctx.searchActive) {
     ctx.exitSearch();
@@ -85,6 +97,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "help", run: () => ({ kind: "status", message: helpText(), clearPrompt: true }) },
   { name: "clear", run: runClear },
   { name: "layout", run: runLayout },
+  { name: "font", run: runFont },
   { name: "analytics", run: runAnalytics },
   { name: "filter", run: () => stub("topic: use the topics row for now") },
   { name: "topic", run: () => stub("topic: use the topics row for now") },
@@ -98,12 +111,13 @@ export function helpText(): string {
     "  section <name>     top new best ask show jobs",
     "  theme [id]         open picker or set theme",
     "  layout [id]        open picker or set layout (classic-grid, split-reader)",
+    "  font [id|name]     open picker or set font (sans, mono, or any installed font)",
     "  analytics [on|off]  show status or toggle analytics tracking",
     "  help               this list",
     "  clear              exit search mode",
     "  filter|topic       (stub) topic filter",
     "  rising             (stub) rising toggle",
-    "keys: / s : focus · ? help · t theme · L layout",
+    "keys: / s : focus · ? help · t theme · L layout · F font",
   ].join("\n");
 }
 

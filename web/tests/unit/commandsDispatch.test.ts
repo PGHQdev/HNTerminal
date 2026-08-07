@@ -3,9 +3,9 @@ import { parseAndDispatch, helpText } from "../../src/commands/dispatch";
 import type { CommandContext } from "../../src/commands/types";
 
 function mockCtx(over: Partial<CommandContext> = {}): CommandContext & {
-  calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string };
+  calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string; fontOpen?: boolean; font?: string };
 } {
-  const calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string } = {};
+  const calls: { section?: string; search?: string; exit?: boolean; themeOpen?: boolean; themeId?: string; layoutOpen?: boolean; layoutId?: string; fontOpen?: boolean; font?: string } = {};
   return {
     calls,
     section: "top",
@@ -17,6 +17,8 @@ function mockCtx(over: Partial<CommandContext> = {}): CommandContext & {
     setThemeById: (id) => { calls.themeId = id; return id === "amber-crt"; },
     openLayoutPicker: () => { calls.layoutOpen = true; },
     setLayoutById: (id) => { calls.layoutId = id; return id === "split-reader"; },
+    openFontPicker: () => { calls.fontOpen = true; },
+    setFont: (value) => { calls.font = value; return value.trim() ? value.trim() : null; },
     ...over,
   };
 }
@@ -89,6 +91,18 @@ describe("parseAndDispatch", () => {
     const ctx3 = mockCtx();
     parseAndDispatch("layout split-reader", ctx3);
     expect(ctx3.calls.layoutId).toBe("split-reader");
+  });
+  test("font opens picker, sets by id, and accepts custom names", () => {
+    const ctx = mockCtx();
+    expect(parseAndDispatch("font", ctx)).toEqual({ kind: "status", message: "font", clearPrompt: true });
+    expect(ctx.calls.fontOpen).toBe(true);
+    const ctx2 = mockCtx();
+    parseAndDispatch("font mono", ctx2);
+    expect(ctx2.calls.font).toBe("mono");
+    const ctx3 = mockCtx();
+    const r = parseAndDispatch("font Berkeley Mono", ctx3);
+    expect(ctx3.calls.font).toBe("Berkeley Mono");
+    expect(r).toEqual({ kind: "status", message: "Berkeley Mono", clearPrompt: true });
   });
   test("help lists commands", () => {
     const r = parseAndDispatch("help", mockCtx());

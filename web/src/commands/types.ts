@@ -10,6 +10,10 @@ export type CommandContext = {
   setThemeById: (id: string) => boolean;
   openLayoutPicker: () => void;
   setLayoutById: (id: string) => boolean;
+  openFontPicker: () => void;
+  // Accepts a font id or a custom family name; returns the normalized value
+  // that was applied, or null when the input reduces to nothing.
+  setFont: (value: string) => string | null;
 };
 
 export type DispatchResult =

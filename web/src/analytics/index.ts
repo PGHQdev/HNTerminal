@@ -191,6 +191,10 @@ export function trackLayoutChange(fromLayout: string, toLayout: string): void {
   capture("layout_change", { from_layout: fromLayout, to_layout: toLayout });
 }
 
+export function trackFontChange(fromFont: string, toFont: string): void {
+  capture("font_change", { from_font: fromFont, to_font: toFont });
+}
+
 export function trackTopicFilter(section: string, topicTag: string): void {
   capture("topic_filter", { section, topic_tag: topicTag });
 }

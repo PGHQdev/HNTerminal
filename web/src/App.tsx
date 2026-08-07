@@ -40,6 +40,9 @@ import { ThemePicker } from "./theme/ThemePicker";
 import { createLayoutPreference } from "./layout/layoutPreference";
 import { findLayout, isLayoutId, type LayoutId } from "./layout/layouts";
 import { LayoutPicker } from "./layout/LayoutPicker";
+import { createFontPreference } from "./font/fontPreference";
+import { normalizeFontValue } from "./font/fonts";
+import { FontPicker } from "./font/FontPicker";
 import {
   ThreadMeta,
   fetchItem,
@@ -75,6 +78,7 @@ import {
   trackSearchResultOpen,
   trackThemeChange,
   trackLayoutChange,
+  trackFontChange,
   trackTopicFilter,
   trackError,
   trackPwaInstall,
@@ -196,6 +200,16 @@ export function App() {
     layoutPreference.select(next);
     setLayout(next);
     if (prev !== next) trackLayoutChange(prev, next);
+  };
+
+  const fontPreference = createFontPreference({ root: document.documentElement, storage });
+  const [font, setFont] = createSignal<string>(fontPreference.current);
+  const [fontPickerOpen, setFontPickerOpen] = createSignal(false);
+  const selectFont = (next: string) => {
+    const prev = font();
+    fontPreference.select(next);
+    setFont(fontPreference.current);
+    if (prev !== fontPreference.current) trackFontChange(prev, fontPreference.current);
   };
 
   // Section is the URL path (/top, /ask, …). Unknown segments soft-fallback to /top.
@@ -524,6 +538,13 @@ export function App() {
         selectLayout(id);
         return true;
       },
+      openFontPicker: () => setFontPickerOpen(true),
+      setFont: (value) => {
+        const normalized = normalizeFontValue(value);
+        if (!normalized) return null;
+        selectFont(normalized);
+        return normalized;
+      },
     });
     if (result.kind === "noop") return;
     if (result.kind === "status") {
@@ -552,7 +573,7 @@ export function App() {
   // Grid-level shortcuts. Inert while the discussion is open — Kobalte's Dialog
   // owns the keyboard then (focus trap + Escape); `c` is Detail's own listener.
   const onKey = (e: KeyboardEvent) => {
-    if (selected() || themePickerOpen() || layoutPickerOpen()) return;
+    if (selected() || themePickerOpen() || layoutPickerOpen() || fontPickerOpen()) return;
     const target = e.target as HTMLElement | null;
     const inCmdline = target?.classList.contains("cmdline-input") ?? false;
     if (target?.matches("input, textarea, select, [contenteditable=\"true\"]") && !inCmdline) return;
@@ -618,6 +639,9 @@ export function App() {
         case "L":
           setLayoutPickerOpen(true);
           break;
+        case "F":
+          setFontPickerOpen(true);
+          break;
         default:
           return;
       }
@@ -650,6 +674,9 @@ export function App() {
         break;
       case "L":
         setLayoutPickerOpen(true);
+        break;
+      case "F":
+        setFontPickerOpen(true);
         break;
       default:
         return;
@@ -716,6 +743,12 @@ export function App() {
             current={layout()}
             onOpenChange={setLayoutPickerOpen}
             onSelect={selectLayout}
+          />
+          <FontPicker
+            open={fontPickerOpen()}
+            current={font()}
+            onOpenChange={setFontPickerOpen}
+            onSelect={selectFont}
           />
           <ThemePicker
             open={themePickerOpen()}
