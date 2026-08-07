@@ -40,7 +40,9 @@ export function ThemePicker(props: ThemePickerProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="theme-overlay" />
         <div class="theme-positioner">
-          <Dialog.Content class="theme-dialog">
+          {/* Kobalte's open auto-focus targets the first option; the effect
+              above focuses the *current* one, so let it win. */}
+          <Dialog.Content class="theme-dialog" onOpenAutoFocus={(event: Event) => event.preventDefault()}>
             <Dialog.Title>Choose theme</Dialog.Title>
             <div role="radiogroup" aria-label="Themes">
               <For each={COLLECTIONS}>

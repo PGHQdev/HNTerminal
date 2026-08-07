@@ -39,7 +39,9 @@ export function LayoutPicker(props: LayoutPickerProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="theme-overlay" />
         <div class="theme-positioner">
-          <Dialog.Content class="theme-dialog">
+          {/* Kobalte's open auto-focus targets the first option; the effect
+              above focuses the *current* one, so let it win. */}
+          <Dialog.Content class="theme-dialog" onOpenAutoFocus={(event: Event) => event.preventDefault()}>
             <Dialog.Title>Choose layout</Dialog.Title>
             <div class="layout-list" role="radiogroup" aria-label="Layouts">
               <For each={LAYOUTS}>

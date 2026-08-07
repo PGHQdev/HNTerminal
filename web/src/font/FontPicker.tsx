@@ -43,7 +43,9 @@ export function FontPicker(props: FontPickerProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="theme-overlay" />
         <div class="theme-positioner">
-          <Dialog.Content class="theme-dialog">
+          {/* Kobalte's open auto-focus targets the first option; the effect
+              above focuses the *current* one, so let it win. */}
+          <Dialog.Content class="theme-dialog" onOpenAutoFocus={(event: Event) => event.preventDefault()}>
             <Dialog.Title>Choose font</Dialog.Title>
             <div class="font-list" role="radiogroup" aria-label="Fonts">
               <For each={FONTS}>
