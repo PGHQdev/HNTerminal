@@ -1,0 +1,48 @@
+{{define "page"}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HNTerminal admin</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 2rem 1.5rem; background: #030712; color: #d1d5db;
+         font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  main { max-width: 60rem; margin: 0 auto; }
+  h1 { font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; color: #9ca3af; }
+  h2 { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase;
+       color: #6b7280; margin: 2rem 0 0.5rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #1f2937;
+           white-space: nowrap; }
+  th { color: #6b7280; font-weight: normal; }
+  .wrap { overflow-x: auto; }
+  .warn { color: #f59e0b; }
+  input, button { font: inherit; background: #111827; color: #d1d5db;
+                  border: 1px solid #374151; padding: 0.4rem 0.6rem; }
+  button { cursor: pointer; }
+  a { color: #60a5fa; }
+</style>
+</head>
+<body>
+<main>
+{{if .Authed}}{{template "dashboard" .}}{{else}}{{template "login" .}}{{end}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "login"}}
+<h1>HNTerminal admin</h1>
+<form method="post" action="/api/admin/login">
+  <input type="password" name="password" autocomplete="current-password" autofocus>
+  <button type="submit">sign in</button>
+</form>
+{{if .Failed}}<p class="warn">Wrong password.</p>{{end}}
+{{end}}
+
+{{define "dashboard"}}
+<h1>HNTerminal admin</h1>
+<form method="post" action="/api/admin/logout"><button type="submit">sign out</button></form>
+{{end}}

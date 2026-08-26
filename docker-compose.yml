@@ -12,6 +12,7 @@ services:
       POSTHOG_ENABLED: "${POSTHOG_ENABLED:-}"
       POSTHOG_API_KEY: "${POSTHOG_API_KEY:-}"
       POSTHOG_HOST: "${POSTHOG_HOST:-}"
+      ADMIN_PWD: "${ADMIN_PWD:-}"
     volumes:
       - "${HNTERMINAL_DATA_DIR:-./data}:/data"
       - "${HNTERMINAL_BACKUP_DIR:-./backups}:/backups"

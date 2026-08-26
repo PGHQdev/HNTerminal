@@ -8,10 +8,18 @@ package main
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	_ "embed"
 	"encoding/hex"
+	"html/template"
+	"log"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 const (
@@ -48,4 +56,104 @@ func validAdminSession(secret, value string, now time.Time) bool {
 		return false
 	}
 	return now.Unix() < unix
+}
+
+//go:embed admin.html
+var adminTemplateSource string
+
+var adminTemplate = template.Must(template.New("admin").Parse(adminTemplateSource))
+
+// adminView is the template's data. Task 3 adds the panel fields.
+type adminView struct {
+	Authed bool
+	Failed bool
+}
+
+// registerAdminRoutes wires the dashboard. An empty secret leaves every route
+// unregistered, so a missing ADMIN_PWD gives 404 rather than an open page.
+func registerAdminRoutes(r chi.Router, db *sql.DB, status *pollStatus, secret string) {
+	if secret == "" {
+		log.Print("admin: ADMIN_PWD is unset; /api/admin is disabled")
+		return
+	}
+	// The login route faces the public internet, so it is metered far tighter
+	// than the read routes behind the cookie.
+	loginLimit := newRateLimiter(5, 5)
+	r.Get("/api/admin", adminPageHandler(db, status, secret))
+	r.With(rateLimitMiddleware(loginLimit, func() { metrics.rateLimitRejects.Add(1) })).
+		Post("/api/admin/login", adminLoginHandler(secret))
+	r.Post("/api/admin/logout", adminLogoutHandler())
+}
+
+func adminAuthed(secret string, req *http.Request) bool {
+	c, err := req.Cookie(adminSessionCookie)
+	if err != nil {
+		return false
+	}
+	return validAdminSession(secret, c.Value, time.Now())
+}
+
+// adminCookieSecure marks the cookie Secure in production without breaking
+// http://localhost during development, where a Secure cookie is never sent.
+func adminCookieSecure(req *http.Request) bool {
+	return req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func renderAdmin(w http.ResponseWriter, view adminView) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := adminTemplate.ExecuteTemplate(w, "page", view); err != nil {
+		log.Printf("admin: render: %v", err)
+	}
+}
+
+func adminPageHandler(db *sql.DB, status *pollStatus, secret string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
+		if !adminAuthed(secret, req) {
+			renderAdmin(w, adminView{Failed: req.URL.Query().Get("failed") == "1"})
+			return
+		}
+		renderAdmin(w, adminView{Authed: true})
+	}
+}
+
+func adminLoginHandler(secret string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
+		if err := req.ParseForm(); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_input", "request was invalid")
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(req.PostFormValue("password")), []byte(secret)) != 1 {
+			log.Print("admin: failed login")
+			w.WriteHeader(http.StatusUnauthorized)
+			renderAdmin(w, adminView{Failed: true})
+			return
+		}
+		http.SetCookie(w, &http.Cookie{
+			Name:     adminSessionCookie,
+			Value:    mintAdminSession(secret, time.Now().Add(adminSessionTTL)),
+			Path:     "/api/admin",
+			HttpOnly: true,
+			Secure:   adminCookieSecure(req),
+			SameSite: http.SameSiteStrictMode,
+			MaxAge:   int(adminSessionTTL.Seconds()),
+		})
+		http.Redirect(w, req, "/api/admin", http.StatusSeeOther)
+	}
+}
+
+func adminLogoutHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		http.SetCookie(w, &http.Cookie{
+			Name:     adminSessionCookie,
+			Value:    "",
+			Path:     "/api/admin",
+			HttpOnly: true,
+			Secure:   adminCookieSecure(req),
+			SameSite: http.SameSiteStrictMode,
+			MaxAge:   -1,
+		})
+		http.Redirect(w, req, "/api/admin", http.StatusSeeOther)
+	}
 }
