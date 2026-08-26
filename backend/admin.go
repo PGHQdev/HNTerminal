@@ -63,10 +63,13 @@ var adminTemplateSource string
 
 var adminTemplate = template.Must(template.New("admin").Parse(adminTemplateSource))
 
-// adminView is the template's data. Task 3 adds the panel fields.
+// adminView is the template's data.
 type adminView struct {
-	Authed bool
-	Failed bool
+	Authed   bool
+	Failed   bool
+	Waitlist adminWaitlistPanel
+	Content  adminContentPanel
+	Runtime  adminRuntimePanel
 }
 
 // registerAdminRoutes wires the dashboard. An empty secret leaves every route
@@ -116,7 +119,25 @@ func adminPageHandler(db *sql.DB, status *pollStatus, secret string) http.Handle
 			renderAdmin(w, http.StatusOK, adminView{})
 			return
 		}
-		renderAdmin(w, http.StatusOK, adminView{Authed: true})
+		now := time.Now()
+		waitlist, err := loadAdminWaitlist(db, adminRecentSignups)
+		if err != nil {
+			log.Printf("admin: load waitlist: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal", "could not load the dashboard")
+			return
+		}
+		content, err := loadAdminContent(db, now)
+		if err != nil {
+			log.Printf("admin: load content: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal", "could not load the dashboard")
+			return
+		}
+		renderAdmin(w, http.StatusOK, adminView{
+			Authed:   true,
+			Waitlist: waitlist,
+			Content:  content,
+			Runtime:  loadAdminRuntime(status, now),
+		})
 	}
 }
 

@@ -45,4 +45,50 @@
 {{define "dashboard"}}
 <h1>HNTerminal admin</h1>
 <form method="post" action="/api/admin/logout"><button type="submit">sign out</button></form>
+
+<h2>waitlist</h2>
+<p>{{.Waitlist.Total}} signups.
+{{if .Waitlist.Unrelayed}}<span class="warn">{{.Waitlist.Unrelayed}} never reached the Google Form.</span>{{else}}All relayed.{{end}}
+<a href="/api/admin/waitlist.csv">download csv</a></p>
+<div class="wrap">
+<table>
+  <tr><th>email</th><th>interests</th><th>signed up</th><th>relayed</th></tr>
+  {{range .Waitlist.Recent}}
+  <tr>
+    <td>{{.Email}}</td>
+    <td>{{.Interests}}</td>
+    <td>{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+    <td>{{if .Relayed}}yes{{else}}<span class="warn">no</span>{{end}}</td>
+  </tr>
+  {{end}}
+</table>
+</div>
+
+<h2>runtime</h2>
+<div class="wrap">
+<table>
+  <tr><th>requests</th><td>{{.Runtime.Requests}}</td></tr>
+  <tr><th>2xx / 4xx / 5xx</th><td>{{.Runtime.Responses2xx}} / {{.Runtime.Responses4xx}} / {{.Runtime.Responses5xx}}</td></tr>
+  <tr><th>rate limit rejects</th><td>{{.Runtime.RateLimitRejects}}</td></tr>
+  <tr><th>cache hits / misses</th><td>{{.Runtime.CacheHits}} / {{.Runtime.CacheMisses}} ({{printf "%.1f" .Runtime.CacheHitRate}}%)</td></tr>
+  <tr><th>upstream requests</th><td>{{.Runtime.UpstreamRequests}}</td></tr>
+  <tr><th>upstream errors</th><td>{{.Runtime.UpstreamErrors}}</td></tr>
+  <tr><th>upstream latency</th><td>{{.Runtime.UpstreamLatencyMS}} ms</td></tr>
+  <tr><th>last poll</th><td>{{.Runtime.PollAge}} ago</td></tr>
+  {{if .Runtime.LastPollError}}<tr><th>last poll error</th><td class="warn">{{.Runtime.LastPollError}}</td></tr>{{end}}
+</table>
+</div>
+
+<h2>content</h2>
+<div class="wrap">
+<table>
+  <tr><th>stories</th><td>{{.Content.Stories}}</td></tr>
+  <tr><th>seen in 24h</th><td>{{.Content.StoriesLast24h}}</td></tr>
+  <tr><th>clusters</th><td>{{.Content.Clusters}}</td></tr>
+</table>
+<table>
+  <tr><th>tag</th><th>stories</th></tr>
+  {{range .Content.TopTags}}<tr><td>{{.Tag}}</td><td>{{.Count}}</td></tr>{{end}}
+</table>
+</div>
 {{end}}

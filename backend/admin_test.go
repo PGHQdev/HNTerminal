@@ -309,3 +309,43 @@ func TestLoadAdminRuntimeFormatsPollAge(t *testing.T) {
 		t.Errorf("PollAge = %q, want %q", recent.PollAge, "1m30s")
 	}
 }
+
+func TestAdminDashboardRendersPanels(t *testing.T) {
+	db := testDB(t)
+	if _, err := db.Exec(`INSERT INTO waitlist_signups (email, interests, relayed, created_at)
+		VALUES ('reader@example.com', 'rust,llm', 0, 1700000000)`); err != nil {
+		t.Fatal(err)
+	}
+	r := chi.NewRouter()
+	registerAdminRoutes(r, db, &pollStatus{}, "hunter2")
+
+	session := mintAdminSession("hunter2", time.Now().Add(adminSessionTTL))
+	body := adminGet(t, r, "/api/admin", session).Body.String()
+
+	for _, want := range []string{
+		"reader@example.com", "rust,llm", "waitlist", "runtime", "content", "sign out",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the dashboard is missing %q", want)
+		}
+	}
+	if strings.Contains(body, `name="password"`) {
+		t.Error("the login form rendered for an authenticated request")
+	}
+}
+
+func TestAdminDashboardEscapesSignupData(t *testing.T) {
+	db := testDB(t)
+	if _, err := db.Exec(`INSERT INTO waitlist_signups (email, interests, relayed, created_at)
+		VALUES ('<script>alert(1)</script>@example.com', '', 0, 1700000000)`); err != nil {
+		t.Fatal(err)
+	}
+	r := chi.NewRouter()
+	registerAdminRoutes(r, db, &pollStatus{}, "hunter2")
+
+	session := mintAdminSession("hunter2", time.Now().Add(adminSessionTTL))
+	body := adminGet(t, r, "/api/admin", session).Body.String()
+	if strings.Contains(body, "<script>alert(1)</script>") {
+		t.Error("signup data reached the page unescaped")
+	}
+}
