@@ -37,7 +37,7 @@ func TestAdminSessionRejectsBadTokens(t *testing.T) {
 		"no separator":       {"hunter2", "9999999999", now},
 		"tampered mac":       {"hunter2", flipMAC(good), now},
 		"tampered expiry":    {"hunter2", "9999999999." + good[len(good)-64:], now},
-		"non-numeric expiry": {"hunter2", "later." + good[len(good)-64:], now},
+		"non-numeric expiry": {"hunter2", "later." + adminSessionMAC("hunter2", "later"), now},
 		"expired":            {"hunter2", good, now.Add(adminSessionTTL + time.Second)},
 	}
 	for name, c := range cases {
