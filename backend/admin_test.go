@@ -185,3 +185,127 @@ func TestAdminLogoutSetsNoindex(t *testing.T) {
 		t.Errorf("X-Robots-Tag = %q, want noindex", got)
 	}
 }
+
+func TestCacheHitRate(t *testing.T) {
+	cases := []struct {
+		hits, misses int64
+		want         float64
+	}{
+		{0, 0, 0},
+		{3, 1, 75},
+		{1, 0, 100},
+		{0, 4, 0},
+	}
+	for _, c := range cases {
+		if got := cacheHitRate(c.hits, c.misses); got != c.want {
+			t.Errorf("cacheHitRate(%d, %d) = %v, want %v", c.hits, c.misses, got, c.want)
+		}
+	}
+}
+
+func TestLoadAdminWaitlistCountsAndOrders(t *testing.T) {
+	db := testDB(t)
+	for _, row := range []struct {
+		email   string
+		relayed int
+		created int64
+	}{
+		{"first@example.com", 1, 100},
+		{"second@example.com", 0, 200},
+		{"third@example.com", 0, 300},
+	} {
+		if _, err := db.Exec(`INSERT INTO waitlist_signups (email, interests, relayed, created_at)
+			VALUES (?, 'rust', ?, ?)`, row.email, row.relayed, row.created); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	panel, err := loadAdminWaitlist(db, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if panel.Total != 3 {
+		t.Errorf("Total = %d, want 3", panel.Total)
+	}
+	if panel.Unrelayed != 2 {
+		t.Errorf("Unrelayed = %d, want 2", panel.Unrelayed)
+	}
+	if len(panel.Recent) != 2 {
+		t.Fatalf("Recent = %d rows, want 2 (the limit)", len(panel.Recent))
+	}
+	if panel.Recent[0].Email != "third@example.com" {
+		t.Errorf("Recent[0] = %q, want the newest signup", panel.Recent[0].Email)
+	}
+	if panel.Recent[0].Relayed {
+		t.Error("Recent[0].Relayed = true, want false")
+	}
+}
+
+func TestLoadAdminContentCountsRecentStories(t *testing.T) {
+	db := testDB(t)
+	now := time.Unix(1_700_000_000, 0)
+	old := now.Add(-48 * time.Hour).Unix()
+	fresh := now.Add(-time.Hour).Unix()
+
+	if err := recordStory(db, Story{ID: 1, Title: "old", Type: "story"}, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordStory(db, Story{ID: 2, Title: "new", Type: "story"}, fresh); err != nil {
+		t.Fatal(err)
+	}
+	// recordStory tags untitled stories "other" via classifyStory's fallback;
+	// clear that before installing the fixture tags below so it doesn't tie
+	// with rust for the top spot.
+	if _, err := db.Exec(`DELETE FROM story_tags`); err != nil {
+		t.Fatal(err)
+	}
+	// rust on both stories, python on one, so the ordering by count is tested
+	// rather than the tie-break.
+	for _, pair := range []struct {
+		id  int
+		tag string
+	}{{1, "rust"}, {2, "rust"}, {2, "python"}} {
+		if _, err := db.Exec(`INSERT INTO story_tags (story_id, tag) VALUES (?, ?)`, pair.id, pair.tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO story_clusters (story_id, cluster_size) VALUES (1, 3)`); err != nil {
+		t.Fatal(err)
+	}
+
+	panel, err := loadAdminContent(db, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if panel.Stories != 2 {
+		t.Errorf("Stories = %d, want 2", panel.Stories)
+	}
+	if panel.StoriesLast24h != 1 {
+		t.Errorf("StoriesLast24h = %d, want 1", panel.StoriesLast24h)
+	}
+	if panel.Clusters != 1 {
+		t.Errorf("Clusters = %d, want 1", panel.Clusters)
+	}
+	if len(panel.TopTags) != 2 {
+		t.Fatalf("TopTags = %d, want 2", len(panel.TopTags))
+	}
+	if panel.TopTags[0].Tag != "rust" || panel.TopTags[0].Count != 2 {
+		t.Errorf("TopTags[0] = %+v, want rust with count 2", panel.TopTags[0])
+	}
+}
+
+func TestLoadAdminRuntimeFormatsPollAge(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+
+	never := loadAdminRuntime(&pollStatus{}, now)
+	if never.PollAge != "never" {
+		t.Errorf("PollAge with no successful poll = %q, want %q", never.PollAge, "never")
+	}
+
+	status := &pollStatus{}
+	status.LastSuccess = now.Add(-90 * time.Second)
+	recent := loadAdminRuntime(status, now)
+	if recent.PollAge != "1m30s" {
+		t.Errorf("PollAge = %q, want %q", recent.PollAge, "1m30s")
+	}
+}

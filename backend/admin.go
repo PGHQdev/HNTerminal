@@ -145,6 +145,137 @@ func adminLoginHandler(secret string) http.HandlerFunc {
 	}
 }
 
+const adminRecentSignups = 50
+
+type adminWaitlistRow struct {
+	Email     string
+	Interests string
+	CreatedAt time.Time
+	Relayed   bool
+}
+
+type adminWaitlistPanel struct {
+	Total     int
+	Unrelayed int
+	Recent    []adminWaitlistRow
+}
+
+type adminTagCount struct {
+	Tag   string
+	Count int
+}
+
+type adminContentPanel struct {
+	Stories        int
+	StoriesLast24h int
+	Clusters       int
+	TopTags        []adminTagCount
+}
+
+type adminRuntimePanel struct {
+	Requests          int64
+	Responses2xx      int64
+	Responses4xx      int64
+	Responses5xx      int64
+	RateLimitRejects  int64
+	CacheHits         int64
+	CacheMisses       int64
+	CacheHitRate      float64
+	UpstreamRequests  int64
+	UpstreamErrors    int64
+	UpstreamLatencyMS int64
+	PollAge           string
+	LastPollError     string
+}
+
+func loadAdminWaitlist(db *sql.DB, limit int) (adminWaitlistPanel, error) {
+	var panel adminWaitlistPanel
+	if err := db.QueryRow(`SELECT count(*), coalesce(sum(relayed = 0), 0) FROM waitlist_signups`).
+		Scan(&panel.Total, &panel.Unrelayed); err != nil {
+		return panel, err
+	}
+	rows, err := db.Query(`SELECT email, interests, created_at, relayed
+		FROM waitlist_signups ORDER BY created_at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return panel, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row adminWaitlistRow
+		var created int64
+		var relayed int
+		if err := rows.Scan(&row.Email, &row.Interests, &created, &relayed); err != nil {
+			return panel, err
+		}
+		row.CreatedAt = time.Unix(created, 0).UTC()
+		row.Relayed = relayed == 1
+		panel.Recent = append(panel.Recent, row)
+	}
+	return panel, rows.Err()
+}
+
+func loadAdminContent(db *sql.DB, now time.Time) (adminContentPanel, error) {
+	var panel adminContentPanel
+	if err := db.QueryRow(`SELECT count(*) FROM stories`).Scan(&panel.Stories); err != nil {
+		return panel, err
+	}
+	// first_seen_at carries no index, so this is a full scan. That is
+	// acceptable at the current table size; see the design's known limitation.
+	if err := db.QueryRow(`SELECT count(*) FROM stories WHERE first_seen_at >= ?`,
+		now.Add(-24*time.Hour).Unix()).Scan(&panel.StoriesLast24h); err != nil {
+		return panel, err
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM story_clusters`).Scan(&panel.Clusters); err != nil {
+		return panel, err
+	}
+	rows, err := db.Query(`SELECT tag, count(*) AS n FROM story_tags
+		GROUP BY tag ORDER BY n DESC, tag ASC LIMIT 10`)
+	if err != nil {
+		return panel, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tag adminTagCount
+		if err := rows.Scan(&tag.Tag, &tag.Count); err != nil {
+			return panel, err
+		}
+		panel.TopTags = append(panel.TopTags, tag)
+	}
+	return panel, rows.Err()
+}
+
+func cacheHitRate(hits, misses int64) float64 {
+	total := hits + misses
+	if total == 0 {
+		return 0
+	}
+	return float64(hits) / float64(total) * 100
+}
+
+func loadAdminRuntime(status *pollStatus, now time.Time) adminRuntimePanel {
+	upstream := upstreamStatsValue()
+	poll := status.snapshot()
+	panel := adminRuntimePanel{
+		Requests:          metrics.requests.Load(),
+		Responses2xx:      metrics.responses2xx.Load(),
+		Responses4xx:      metrics.responses4xx.Load(),
+		Responses5xx:      metrics.responses5xx.Load(),
+		RateLimitRejects:  metrics.rateLimitRejects.Load(),
+		CacheHits:         metrics.cacheHits.Load(),
+		CacheMisses:       metrics.cacheMisses.Load(),
+		UpstreamRequests:  upstream.requests,
+		UpstreamErrors:    upstream.errors,
+		UpstreamLatencyMS: upstream.latencyMillis,
+		PollAge:           "never",
+		LastPollError:     poll.LastError,
+	}
+	panel.CacheHitRate = cacheHitRate(panel.CacheHits, panel.CacheMisses)
+	if !poll.LastSuccess.IsZero() {
+		panel.PollAge = now.Sub(poll.LastSuccess).Round(time.Second).String()
+	}
+	return panel
+}
+
 func adminLogoutHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("X-Robots-Tag", "noindex")
