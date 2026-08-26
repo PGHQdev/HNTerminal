@@ -135,3 +135,74 @@ func TestWaitlistDedupesEmailCaseInsensitively(t *testing.T) {
 		t.Errorf("relay count = %d, want 1 (duplicates must not re-post to the Form)", relayCount)
 	}
 }
+
+func TestWaitlistDropsInterestsOutsideTheVocabulary(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	saved := feedbackFormAction
+	feedbackFormAction = upstream.URL
+	defer func() { feedbackFormAction = saved }()
+
+	db := testDB(t)
+	rec := postWaitlist(t, db, waitlistRequest{
+		Email: "reader@example.com",
+		Interests: []string{
+			"=HYPERLINK(\"http://evil.example\",\"click\")", // spreadsheet formula
+			"+1", "@sum", "-2",
+			"not-a-tag", "  RUST  ", "rust", "ask-hn",
+		},
+	})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	// "  RUST  " normalizes onto "rust" and dedupes against it.
+	if interests, _ := waitlistRow(t, db, "reader@example.com"); interests != "rust,ask-hn" {
+		t.Errorf("stored interests = %q, want %q", interests, "rust,ask-hn")
+	}
+}
+
+func TestWaitlistRetriesRelayAfterOutage(t *testing.T) {
+	var gotForm url.Values
+	up := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if up == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		gotForm, _ = url.ParseQuery(string(b))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	saved := feedbackFormAction
+	feedbackFormAction = upstream.URL
+	defer func() { feedbackFormAction = saved }()
+
+	db := testDB(t)
+	postWaitlist(t, db, waitlistRequest{Email: "reader@example.com", Interests: []string{"rust"}})
+	if _, relayed := waitlistRow(t, db, "reader@example.com"); relayed != 0 {
+		t.Fatalf("relayed = %d after the outage, want 0", relayed)
+	}
+
+	// Same email again once the Form is back. The stored row is authoritative,
+	// so the retry carries the original picks, not this submit's.
+	up = 1
+	if rec := postWaitlist(t, db, waitlistRequest{Email: "reader@example.com", Interests: []string{"python"}}); rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	interests, relayed := waitlistRow(t, db, "reader@example.com")
+	if relayed != 1 {
+		t.Errorf("relayed = %d after the retry, want 1", relayed)
+	}
+	if interests != "rust" {
+		t.Errorf("stored interests = %q, want %q", interests, "rust")
+	}
+	want := "waitlist: hackernews alerts | interests: rust"
+	if gotForm.Get(feedbackEntryContactMsg) != want {
+		t.Errorf("contact_message entry = %q, want %q", gotForm.Get(feedbackEntryContactMsg), want)
+	}
+}

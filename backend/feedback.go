@@ -12,8 +12,10 @@ package main
 // verified with live test submissions 2026-08-03.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -24,6 +26,13 @@ import (
 
 const (
 	feedbackMaxMessage = 2000
+
+	// formPageMarker is the hidden field Google emits once on every
+	// submittable form page. The confirmation page has no form to render and
+	// omits it, so the marker coming back means the submission was refused
+	// and the form was served again. Checked against both live pages
+	// 2026-08-26; FB_PUBLIC_LOAD_DATA_ is on both and cannot serve here.
+	formPageMarker = `name="fbzx"`
 
 	// Verified entry map (labels renamed to *_message since; ids unchanged):
 	feedbackEntryType       = "entry.1133724148" // MC router: feature_request | contact | feedback
@@ -103,6 +112,11 @@ func relayFeedbackForm(w http.ResponseWriter, req *http.Request, form url.Values
 // outcome without touching the response, so callers can treat the relay as
 // best-effort (waitlist) or fatal (feedback). Failures are logged here.
 func postFeedbackForm(ctx context.Context, form url.Values) error {
+	want, err := url.Parse(feedbackFormAction)
+	if err != nil {
+		log.Printf("feedback: parse form action: %v", err)
+		return err
+	}
 	upReq, err := http.NewRequestWithContext(ctx, http.MethodPost, feedbackFormAction, strings.NewReader(form.Encode()))
 	if err != nil {
 		log.Printf("feedback: build upstream request: %v", err)
@@ -117,13 +131,30 @@ func postFeedbackForm(ctx context.Context, form url.Values) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
-	// Google answers 200 + the localized confirmation page on success;
-	// malformed submissions to a well-formed endpoint only fail hard on
-	// non-2xx, so status is the honest signal here.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
 		log.Printf("feedback: upstream status %d", resp.StatusCode)
 		return fmt.Errorf("feedback upstream status %d", resp.StatusCode)
+	}
+	// A 2xx alone is not proof the response was recorded. A form restricted
+	// to signed-in users redirects to the account host, which the client
+	// follows to another 200, and a refused submission comes back as the
+	// form page under a 200. Both are caught below. A form closed to
+	// responses still reads as success: that page carries no form either,
+	// and no marker separating it from the confirmation was verifiable
+	// without closing the live form.
+	if want.Host != resp.Request.URL.Host {
+		log.Printf("feedback: upstream redirected to %s", resp.Request.URL.Host)
+		return fmt.Errorf("feedback upstream redirected to %s", resp.Request.URL.Host)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		log.Printf("feedback: read upstream body: %v", err)
+		return err
+	}
+	if bytes.Contains(body, []byte(formPageMarker)) {
+		log.Printf("feedback: upstream re-served the form page; response not recorded")
+		return errors.New("feedback upstream did not record the response")
 	}
 	return nil
 }

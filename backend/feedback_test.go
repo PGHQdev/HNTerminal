@@ -92,3 +92,51 @@ func TestFeedbackUpstreamFailureIs502(t *testing.T) {
 		t.Fatalf("status = %d, want 502", rec.Code)
 	}
 }
+
+// postFeedback drives the handler against a stub Form endpoint and reports
+// the status the caller would see.
+func postFeedback(t *testing.T, action string) int {
+	t.Helper()
+	saved := feedbackFormAction
+	feedbackFormAction = action
+	defer func() { feedbackFormAction = saved }()
+
+	body, _ := json.Marshal(feedbackRequest{Message: "hello"})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/feedback", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	feedbackHandler()(rec, req)
+	return rec.Code
+}
+
+// A form restricted to signed-in users redirects to the account host, and the
+// client follows it to a 200 that recorded nothing.
+func TestFeedbackRejectsSignInRedirect(t *testing.T) {
+	signIn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<html>sign in to continue</html>"))
+	}))
+	defer signIn.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, signIn.URL, http.StatusFound)
+	}))
+	defer upstream.Close()
+
+	if code := postFeedback(t, upstream.URL); code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502 (a redirect off the form host recorded nothing)", code)
+	}
+}
+
+// A refused submission comes back as the form page itself, carrying the
+// question payload, under a 200.
+func TestFeedbackRejectsReservedFormPage(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<html><form><input type="hidden" ` + formPageMarker + ` value="53697713072"></form></html>`))
+	}))
+	defer upstream.Close()
+
+	if code := postFeedback(t, upstream.URL); code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502 (the form page came back, not the confirmation)", code)
+	}
+}
