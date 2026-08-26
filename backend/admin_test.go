@@ -334,6 +334,73 @@ func TestAdminDashboardRendersPanels(t *testing.T) {
 	}
 }
 
+func TestCSVSafeNeutralizesFormulas(t *testing.T) {
+	cases := map[string]string{
+		"":                    "",
+		"reader@example.com":  "reader@example.com",
+		"rust,llm":            "rust,llm",
+		`=HYPERLINK("x","y")`: `'=HYPERLINK("x","y")`,
+		"+1@example.com":      "'+1@example.com",
+		"-2@example.com":      "'-2@example.com",
+		"@sum":                "'@sum",
+		"\tlead":              "'\tlead",
+		"\rlead":              "'\rlead",
+	}
+	for in, want := range cases {
+		if got := csvSafe(in); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAdminWaitlistCSVRequiresASession(t *testing.T) {
+	rec := adminGet(t, adminRouter(t, "hunter2"), "/api/admin/waitlist.csv", "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "@") {
+		t.Error("the unauthenticated response leaked signup data")
+	}
+}
+
+func TestAdminWaitlistCSVExportsEveryRow(t *testing.T) {
+	db := testDB(t)
+	for _, email := range []string{
+		"reader@example.com",
+		`=HYPERLINK("http://evil","click")@a.com`,
+	} {
+		if _, err := db.Exec(`INSERT INTO waitlist_signups (email, interests, relayed, created_at)
+			VALUES (?, 'rust', 0, 1700000000)`, email); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := chi.NewRouter()
+	registerAdminRoutes(r, db, &pollStatus{}, "hunter2")
+
+	session := mintAdminSession("hunter2", time.Now().Add(adminSessionTTL))
+	rec := adminGet(t, r, "/api/admin/waitlist.csv", session)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
+		t.Errorf("Content-Type = %q, want text/csv", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, `filename="waitlist.csv"`) {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+
+	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want a header plus 2 rows: %q", len(lines), rec.Body.String())
+	}
+	if !strings.HasPrefix(lines[0], "email,interests,signed_up_at,relayed") {
+		t.Errorf("header = %q", lines[0])
+	}
+	if !strings.Contains(rec.Body.String(), `'=HYPERLINK`) {
+		t.Error("the formula-shaped email was not neutralized")
+	}
+}
+
 func TestAdminDashboardEscapesSignupData(t *testing.T) {
 	db := testDB(t)
 	if _, err := db.Exec(`INSERT INTO waitlist_signups (email, interests, relayed, created_at)

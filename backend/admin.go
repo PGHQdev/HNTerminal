@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	_ "embed"
+	"encoding/csv"
 	"encoding/hex"
 	"html/template"
 	"log"
@@ -86,6 +87,7 @@ func registerAdminRoutes(r chi.Router, db *sql.DB, status *pollStatus, secret st
 	r.With(rateLimitMiddleware(loginLimit, func() { metrics.rateLimitRejects.Add(1) })).
 		Post("/api/admin/login", adminLoginHandler(secret))
 	r.Post("/api/admin/logout", adminLogoutHandler())
+	r.Get("/api/admin/waitlist.csv", adminWaitlistCSVHandler(db, secret))
 }
 
 func adminAuthed(secret string, req *http.Request) bool {
@@ -295,6 +297,59 @@ func loadAdminRuntime(status *pollStatus, now time.Time) adminRuntimePanel {
 		panel.PollAge = now.Sub(poll.LastSuccess).Round(time.Second).String()
 	}
 	return panel
+}
+
+// csvSafe defuses spreadsheet formula injection. Signup emails are
+// attacker-controlled and only checked for an "@" past the first character, so
+// a value like =HYPERLINK(...)@a.com reaches this file and would execute when
+// the export opens in Sheets or Excel.
+func csvSafe(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
+}
+
+func adminWaitlistCSVHandler(db *sql.DB, secret string) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
+		if !adminAuthed(secret, req) {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "sign in first")
+			return
+		}
+		// The export carries every signup, not the 50 the page lists: its
+		// purpose is to move the whole list somewhere else.
+		panel, err := loadAdminWaitlist(db, -1)
+		if err != nil {
+			log.Printf("admin: load waitlist for csv: %v", err)
+			writeError(w, http.StatusInternalServerError, "internal", "could not build the export")
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="waitlist.csv"`)
+		out := csv.NewWriter(w)
+		defer out.Flush()
+		if err := out.Write([]string{"email", "interests", "signed_up_at", "relayed"}); err != nil {
+			log.Printf("admin: write csv header: %v", err)
+			return
+		}
+		for _, row := range panel.Recent {
+			record := []string{
+				csvSafe(row.Email),
+				csvSafe(row.Interests),
+				row.CreatedAt.Format(time.RFC3339),
+				strconv.FormatBool(row.Relayed),
+			}
+			if err := out.Write(record); err != nil {
+				log.Printf("admin: write csv row: %v", err)
+				return
+			}
+		}
+	}
 }
 
 func adminLogoutHandler() http.HandlerFunc {
