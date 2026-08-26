@@ -113,9 +113,17 @@ func isTrustedProxy(ip net.IP) bool {
 }
 
 func rateLimitMiddleware(l *rateLimiter, metric func()) func(http.Handler) http.Handler {
+	return rateLimitMiddlewareKeyed(l, requestClientKey, metric)
+}
+
+// rateLimitMiddlewareKeyed is rateLimitMiddleware with the client key
+// function pulled out, so a caller with different trust requirements (the
+// admin login route; see adminLoginClientKey) can supply its own without
+// changing requestClientKey or any other limiter's behaviour.
+func rateLimitMiddlewareKeyed(l *rateLimiter, key func(*http.Request) string, metric func()) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if !l.allow(requestClientKey(req), time.Now()) {
+			if !l.allow(key(req), time.Now()) {
 				log.Printf("event=rate_limit_reject")
 				if metric != nil {
 					metric()

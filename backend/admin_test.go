@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -79,6 +80,66 @@ func adminLogin(t *testing.T, r chi.Router, password string) *httptest.ResponseR
 	return rec
 }
 
+// TestAdminLoginRateLimitSurvivesXForwardedForRotation reproduces the
+// whole-branch review's Finding 1: requestClientKey trusts the leftmost
+// X-Forwarded-For entry once RemoteAddr looks like a trusted proxy, which in
+// the Docker deployment (backend behind Caddy on a private bridge network)
+// is always true. Caddy appends the real client IP rather than replacing
+// whatever the client sent, so the leftmost entry is attacker-controlled and
+// an attacker can rotate it to get a fresh rate-limit bucket on every
+// request. This test drives the real router with a RemoteAddr shaped like
+// that deployment and a rotating leftmost X-Forwarded-For entry behind a
+// fixed rightmost one (what Caddy would have appended for one real
+// attacker), and asserts the limiter still kicks in.
+func TestAdminLoginRateLimitSurvivesXForwardedForRotation(t *testing.T) {
+	r := adminRouter(t, "hunter2")
+	var saw429 bool
+	for i := 0; i < 50; i++ {
+		form := url.Values{"password": {"wrong"}}
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = "172.20.0.2:54321"
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.%d, 203.0.113.9", i))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			saw429 = true
+			// rateLimitMiddleware writes the 429 before the handler runs, so
+			// this is the case Finding 4 named: it must still carry the
+			// header, which only holds if noindexMiddleware wraps the group
+			// rather than a handler setting it by hand.
+			if got := rec.Header().Get("X-Robots-Tag"); got != "noindex" {
+				t.Errorf("429 X-Robots-Tag = %q, want noindex", got)
+			}
+			break
+		}
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: status = %d, want 401 or 429", i, rec.Code)
+		}
+	}
+	if !saw429 {
+		t.Fatal("50 login attempts from one attacker with a rotating leftmost X-Forwarded-For never hit the rate limiter")
+	}
+}
+
+// TestAdminMethodNotAllowedSetsNoindex covers Finding 4's other half: chi's
+// 405 for an unsupported method on an admin path, which (like the 429 above)
+// never reaches a handler and so only carries the header if noindex is
+// applied as middleware around the group.
+func TestAdminMethodNotAllowedSetsNoindex(t *testing.T) {
+	r := adminRouter(t, "hunter2")
+	for _, path := range []string{"/api/admin/login", "/api/admin/logout"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("GET %s: status = %d, want 405", path, rec.Code)
+		}
+		if got := rec.Header().Get("X-Robots-Tag"); got != "noindex" {
+			t.Errorf("GET %s: X-Robots-Tag = %q, want noindex", path, got)
+		}
+	}
+}
+
 func TestAdminLoginRejectsWrongPassword(t *testing.T) {
 	rec := adminLogin(t, adminRouter(t, "hunter2"), "letmein")
 	if rec.Code != http.StatusUnauthorized {
@@ -115,6 +176,37 @@ func TestAdminLoginSetsSessionCookie(t *testing.T) {
 	}
 }
 
+func TestAdminLoginCookieSecureReflectsProto(t *testing.T) {
+	r := adminRouter(t, "hunter2")
+
+	plain := adminLogin(t, r, "hunter2")
+	for _, c := range plain.Result().Cookies() {
+		if c.Name == adminSessionCookie && c.Secure {
+			t.Error("Secure = true on a plain request, want false")
+		}
+	}
+
+	form := url.Values{"password": {"hunter2"}}
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	var secure bool
+	var found bool
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == adminSessionCookie {
+			found, secure = true, c.Secure
+		}
+	}
+	if !found {
+		t.Fatal("no session cookie was set")
+	}
+	if !secure {
+		t.Error("Secure = false with X-Forwarded-Proto: https, want true")
+	}
+}
+
 // adminGet fetches a path, optionally carrying a session cookie value.
 func adminGet(t *testing.T, r chi.Router, path, session string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -141,6 +233,9 @@ func TestAdminPageShowsLoginFormWithoutCookie(t *testing.T) {
 	}
 	if rec.Header().Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("X-Robots-Tag = %q, want noindex", rec.Header().Get("X-Robots-Tag"))
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
 	}
 }
 
@@ -173,6 +268,37 @@ func TestAdminLogoutClearsTheCookie(t *testing.T) {
 		if c.Name == adminSessionCookie && c.MaxAge >= 0 {
 			t.Errorf("logout left the cookie alive: MaxAge = %d", c.MaxAge)
 		}
+	}
+}
+
+// TestAdminLogoutThenPageShowsLoginForm covers more than
+// TestAdminLogoutClearsTheCookie's MaxAge check: it drives the cleared
+// cookie back through GET /api/admin, the way a browser would on the next
+// navigation, and requires the login form rather than the dashboard.
+func TestAdminLogoutThenPageShowsLoginForm(t *testing.T) {
+	r := adminRouter(t, "hunter2")
+	session := mintAdminSession("hunter2", time.Now().Add(adminSessionTTL))
+	if body := adminGet(t, r, "/api/admin", session).Body.String(); strings.Contains(body, `name="password"`) {
+		t.Fatal("setup: expected the dashboard for a valid session, not the login form")
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/logout", nil)
+	req.AddCookie(&http.Cookie{Name: adminSessionCookie, Value: session})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	var cleared *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == adminSessionCookie {
+			cleared = c
+		}
+	}
+	if cleared == nil {
+		t.Fatal("logout did not set a cookie")
+	}
+
+	body := adminGet(t, r, "/api/admin", cleared.Value).Body.String()
+	if !strings.Contains(body, `name="password"`) {
+		t.Error("after logout, the next request must show the login form")
 	}
 }
 
@@ -230,14 +356,14 @@ func TestLoadAdminWaitlistCountsAndOrders(t *testing.T) {
 	if panel.Unrelayed != 2 {
 		t.Errorf("Unrelayed = %d, want 2", panel.Unrelayed)
 	}
-	if len(panel.Recent) != 2 {
-		t.Fatalf("Recent = %d rows, want 2 (the limit)", len(panel.Recent))
+	if len(panel.Rows) != 2 {
+		t.Fatalf("Rows = %d rows, want 2 (the limit)", len(panel.Rows))
 	}
-	if panel.Recent[0].Email != "third@example.com" {
-		t.Errorf("Recent[0] = %q, want the newest signup", panel.Recent[0].Email)
+	if panel.Rows[0].Email != "third@example.com" {
+		t.Errorf("Rows[0] = %q, want the newest signup", panel.Rows[0].Email)
 	}
-	if panel.Recent[0].Relayed {
-		t.Error("Recent[0].Relayed = true, want false")
+	if panel.Rows[0].Relayed {
+		t.Error("Rows[0].Relayed = true, want false")
 	}
 }
 
@@ -387,6 +513,12 @@ func TestAdminWaitlistCSVExportsEveryRow(t *testing.T) {
 	}
 	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, `filename="waitlist.csv"`) {
 		t.Errorf("Content-Disposition = %q", cd)
+	}
+	if got := rec.Header().Get("X-Robots-Tag"); got != "noindex" {
+		t.Errorf("X-Robots-Tag = %q, want noindex", got)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
 	}
 
 	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")

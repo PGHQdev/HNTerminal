@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"html/template"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -75,6 +76,12 @@ type adminView struct {
 
 // registerAdminRoutes wires the dashboard. An empty secret leaves every route
 // unregistered, so a missing ADMIN_PWD gives 404 rather than an open page.
+//
+// The four routes are grouped under one chi sub-router so that noindex and
+// auth are applied once, as middleware, instead of hand-repeated per
+// handler. noindexMiddleware wraps the whole group, so it also covers
+// responses a handler never runs: the 429 the login limiter writes, and
+// chi's 405 for an unsupported method on any of these paths.
 func registerAdminRoutes(r chi.Router, db *sql.DB, status *pollStatus, secret string) {
 	if secret == "" {
 		log.Print("admin: ADMIN_PWD is unset; /api/admin is disabled")
@@ -83,11 +90,42 @@ func registerAdminRoutes(r chi.Router, db *sql.DB, status *pollStatus, secret st
 	// The login route faces the public internet, so it is metered far tighter
 	// than the read routes behind the cookie.
 	loginLimit := newRateLimiter(5, 5)
-	r.Get("/api/admin", adminPageHandler(db, status, secret))
-	r.With(rateLimitMiddleware(loginLimit, func() { metrics.rateLimitRejects.Add(1) })).
-		Post("/api/admin/login", adminLoginHandler(secret))
-	r.Post("/api/admin/logout", adminLogoutHandler())
-	r.Get("/api/admin/waitlist.csv", adminWaitlistCSVHandler(db, secret))
+	r.Route("/api/admin", func(admin chi.Router) {
+		admin.Use(noindexMiddleware)
+		// GET /api/admin renders the login form rather than a 401 when
+		// unauthenticated, which auth middleware can't express cleanly, so
+		// it keeps its own inline check instead of adminAuthMiddleware.
+		admin.Get("/", adminPageHandler(db, status, secret))
+		admin.With(rateLimitMiddlewareKeyed(loginLimit, adminLoginClientKey, func() { metrics.rateLimitRejects.Add(1) })).
+			Post("/login", adminLoginHandler(secret))
+		admin.Post("/logout", adminLogoutHandler())
+		admin.With(adminAuthMiddleware(secret)).Get("/waitlist.csv", adminWaitlistCSVHandler(db))
+	})
+}
+
+// noindexMiddleware marks every admin response, success or error, so a
+// route added later can't ship without the header just because a handler
+// forgot to set it by hand.
+func noindexMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
+		next.ServeHTTP(w, req)
+	})
+}
+
+// adminAuthMiddleware rejects a request with no valid session before its
+// handler runs. It is not used on GET /api/admin, which renders the login
+// form instead of a 401 when unauthenticated.
+func adminAuthMiddleware(secret string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if !adminAuthed(secret, req) {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "sign in first")
+				return
+			}
+			next.ServeHTTP(w, req)
+		})
+	}
 }
 
 func adminAuthed(secret string, req *http.Request) bool {
@@ -96,6 +134,58 @@ func adminAuthed(secret string, req *http.Request) bool {
 		return false
 	}
 	return validAdminSession(secret, c.Value, time.Now())
+}
+
+// adminLoginClientKey keys the login rate limiter. It must not reuse
+// requestClientKey: that function trusts the leftmost X-Forwarded-For entry
+// once RemoteAddr looks like a trusted local proxy, which in the Docker
+// deployment (backend behind Caddy on a private bridge network) is always
+// true. Caddy appends the real client IP rather than replacing whatever the
+// client sent, so the leftmost entry is attacker-controlled, and rotating it
+// gets a fresh rate-limit bucket on every request.
+//
+// This resolves the key in order:
+//
+//  1. CF-Connecting-IP, when present and a valid IP. Cloudflare overwrites
+//     this header on every request it proxies, so a client cannot set it.
+//  2. Otherwise the rightmost X-Forwarded-For entry, when valid: that is the
+//     hop the trusted local proxy (Caddy) appended, not anything the client
+//     wrote. It is tried only after CF-Connecting-IP because the real chain
+//     is client -> Cloudflare -> Caddy -> backend, so the rightmost entry is
+//     a Cloudflare edge IP rather than the client's.
+//  3. Otherwise the host part of RemoteAddr.
+//
+// Steps 1 and 2 are trusted only when RemoteAddr itself looks like a trusted
+// proxy, exactly like requestClientKey, so a direct connection from an
+// untrusted address can't supply its own key through either header.
+//
+// Residual exposure: an attacker who reaches the origin IP directly,
+// bypassing Cloudflare, can still forge CF-Connecting-IP, since nothing
+// downstream of Cloudflare re-checks it. Closing that needs the origin
+// firewalled to Cloudflare's IP ranges, which is a deployment change, not a
+// code one.
+func adminLoginClientKey(req *http.Request) string {
+	remoteHost := req.RemoteAddr
+	if host, _, err := net.SplitHostPort(req.RemoteAddr); err == nil {
+		remoteHost = host
+	}
+	ip := net.ParseIP(remoteHost)
+	if ip == nil || !isTrustedProxy(ip) {
+		return remoteHost
+	}
+	if cf := strings.TrimSpace(req.Header.Get("CF-Connecting-IP")); cf != "" {
+		if net.ParseIP(cf) != nil {
+			return cf
+		}
+	}
+	if xff := req.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		last := strings.TrimSpace(parts[len(parts)-1])
+		if net.ParseIP(last) != nil {
+			return last
+		}
+	}
+	return remoteHost
 }
 
 // adminCookieSecure marks the cookie Secure in production without breaking
@@ -108,6 +198,9 @@ func adminCookieSecure(req *http.Request) bool {
 // WriteHeader is silently dropped.
 func renderAdmin(w http.ResponseWriter, status int, view adminView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// The entire page is confidential signup data once authenticated, and
+	// the edge sets no Cache-Control for /api/*, so this has to be explicit.
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := adminTemplate.ExecuteTemplate(w, "page", view); err != nil {
 		log.Printf("admin: render: %v", err)
@@ -116,7 +209,6 @@ func renderAdmin(w http.ResponseWriter, status int, view adminView) {
 
 func adminPageHandler(db *sql.DB, status *pollStatus, secret string) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("X-Robots-Tag", "noindex")
 		if !adminAuthed(secret, req) {
 			renderAdmin(w, http.StatusOK, adminView{})
 			return
@@ -145,7 +237,6 @@ func adminPageHandler(db *sql.DB, status *pollStatus, secret string) http.Handle
 
 func adminLoginHandler(secret string) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("X-Robots-Tag", "noindex")
 		if err := req.ParseForm(); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_input", "request was invalid")
 			return
@@ -180,7 +271,9 @@ type adminWaitlistRow struct {
 type adminWaitlistPanel struct {
 	Total     int
 	Unrelayed int
-	Recent    []adminWaitlistRow
+	// Rows holds adminRecentSignups rows for the page, or every signup when
+	// loadAdminWaitlist is called with a negative limit for the CSV export.
+	Rows []adminWaitlistRow
 }
 
 type adminTagCount struct {
@@ -211,6 +304,9 @@ type adminRuntimePanel struct {
 	LastPollError     string
 }
 
+// loadAdminWaitlist loads the waitlist panel. limit bounds Rows to that many
+// most-recent signups; a negative limit means unbounded (SQL's LIMIT -1),
+// which the CSV export uses to carry every row instead of the page's 50.
 func loadAdminWaitlist(db *sql.DB, limit int) (adminWaitlistPanel, error) {
 	var panel adminWaitlistPanel
 	if err := db.QueryRow(`SELECT count(*), coalesce(sum(relayed = 0), 0) FROM waitlist_signups`).
@@ -232,7 +328,7 @@ func loadAdminWaitlist(db *sql.DB, limit int) (adminWaitlistPanel, error) {
 		}
 		row.CreatedAt = time.Unix(created, 0).UTC()
 		row.Relayed = relayed == 1
-		panel.Recent = append(panel.Recent, row)
+		panel.Rows = append(panel.Rows, row)
 	}
 	return panel, rows.Err()
 }
@@ -314,13 +410,9 @@ func csvSafe(s string) string {
 	return s
 }
 
-func adminWaitlistCSVHandler(db *sql.DB, secret string) http.HandlerFunc {
+func adminWaitlistCSVHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("X-Robots-Tag", "noindex")
-		if !adminAuthed(secret, req) {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "sign in first")
-			return
-		}
+		// Auth is enforced by adminAuthMiddleware, which wraps this route.
 		// The export carries every signup, not the 50 the page lists: its
 		// purpose is to move the whole list somewhere else.
 		panel, err := loadAdminWaitlist(db, -1)
@@ -331,13 +423,15 @@ func adminWaitlistCSVHandler(db *sql.DB, secret string) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="waitlist.csv"`)
+		// The export is a full dump of confidential signup emails.
+		w.Header().Set("Cache-Control", "no-store")
 		out := csv.NewWriter(w)
 		defer out.Flush()
 		if err := out.Write([]string{"email", "interests", "signed_up_at", "relayed"}); err != nil {
 			log.Printf("admin: write csv header: %v", err)
 			return
 		}
-		for _, row := range panel.Recent {
+		for _, row := range panel.Rows {
 			record := []string{
 				csvSafe(row.Email),
 				csvSafe(row.Interests),
@@ -354,7 +448,6 @@ func adminWaitlistCSVHandler(db *sql.DB, secret string) http.HandlerFunc {
 
 func adminLogoutHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("X-Robots-Tag", "noindex")
 		http.SetCookie(w, &http.Cookie{
 			Name:     adminSessionCookie,
 			Value:    "",
