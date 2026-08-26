@@ -99,8 +99,11 @@ func adminCookieSecure(req *http.Request) bool {
 	return req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-func renderAdmin(w http.ResponseWriter, view adminView) {
+// renderAdmin writes the status itself, because a header set after
+// WriteHeader is silently dropped.
+func renderAdmin(w http.ResponseWriter, status int, view adminView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	if err := adminTemplate.ExecuteTemplate(w, "page", view); err != nil {
 		log.Printf("admin: render: %v", err)
 	}
@@ -110,10 +113,10 @@ func adminPageHandler(db *sql.DB, status *pollStatus, secret string) http.Handle
 	return func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("X-Robots-Tag", "noindex")
 		if !adminAuthed(secret, req) {
-			renderAdmin(w, adminView{Failed: req.URL.Query().Get("failed") == "1"})
+			renderAdmin(w, http.StatusOK, adminView{})
 			return
 		}
-		renderAdmin(w, adminView{Authed: true})
+		renderAdmin(w, http.StatusOK, adminView{Authed: true})
 	}
 }
 
@@ -126,8 +129,7 @@ func adminLoginHandler(secret string) http.HandlerFunc {
 		}
 		if subtle.ConstantTimeCompare([]byte(req.PostFormValue("password")), []byte(secret)) != 1 {
 			log.Print("admin: failed login")
-			w.WriteHeader(http.StatusUnauthorized)
-			renderAdmin(w, adminView{Failed: true})
+			renderAdmin(w, http.StatusUnauthorized, adminView{Failed: true})
 			return
 		}
 		http.SetCookie(w, &http.Cookie{
@@ -145,6 +147,7 @@ func adminLoginHandler(secret string) http.HandlerFunc {
 
 func adminLogoutHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Robots-Tag", "noindex")
 		http.SetCookie(w, &http.Cookie{
 			Name:     adminSessionCookie,
 			Value:    "",

@@ -84,6 +84,9 @@ func TestAdminLoginRejectsWrongPassword(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
 	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Errorf("Content-Type = %q, want text/html; charset=utf-8", ct)
+	}
 	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
 		t.Errorf("a failed login set %d cookies, want 0", len(cookies))
 	}
@@ -170,5 +173,15 @@ func TestAdminLogoutClearsTheCookie(t *testing.T) {
 		if c.Name == adminSessionCookie && c.MaxAge >= 0 {
 			t.Errorf("logout left the cookie alive: MaxAge = %d", c.MaxAge)
 		}
+	}
+}
+
+func TestAdminLogoutSetsNoindex(t *testing.T) {
+	r := adminRouter(t, "hunter2")
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/logout", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if got := rec.Header().Get("X-Robots-Tag"); got != "noindex" {
+		t.Errorf("X-Robots-Tag = %q, want noindex", got)
 	}
 }
