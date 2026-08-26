@@ -345,6 +345,11 @@ func TestAdminDashboardEscapesSignupData(t *testing.T) {
 
 	session := mintAdminSession("hunter2", time.Now().Add(adminSessionTTL))
 	body := adminGet(t, r, "/api/admin", session).Body.String()
+	// The negative assertion alone would also pass if the row never rendered,
+	// so prove it reached the page in escaped form first.
+	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;@example.com") {
+		t.Fatal("the signup row did not render in escaped form")
+	}
 	if strings.Contains(body, "<script>alert(1)</script>") {
 		t.Error("signup data reached the page unescaped")
 	}
