@@ -6,10 +6,14 @@ Manual pre-store checklist. Run on **Chromium** (Chrome/Edge/Brave) and **Firefo
 
 - [ ] `cd extension && bun run build`
 - [ ] Sideload per [README.md](./README.md) (`dist/chrome` or `dist/firefox`)
+- [ ] Chromium: set `VITE_HN_WRITE_EXTENSION_ID` to the installed extension ID before starting the SPA
+- [ ] In the local dogfood checkout only, enable `WRITE_FEATURE_ENABLED` in `web/src/hnWrite/client.ts`; keep production gated until release sign-off
 - [ ] HNTerminal SPA running (`cd web && bun run dev` → `http://localhost:5173`)
 - [ ] Logged in on `news.ycombinator.com` in the same browser profile
 
 Record browser + extension version on each run.
+Firefox external messaging requires its own validation; a passing bundle build
+does not prove that the SPA can reach the extension.
 
 ---
 

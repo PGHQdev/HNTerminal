@@ -1,4 +1,4 @@
-.PHONY: test test-embed embed-model tag-prototypes vet web-build build verify compose-config compose-build smoke
+.PHONY: test test-embed embed-model tag-prototypes vet web-build extension-verify build verify compose-config compose-build smoke
 
 test:
 	cd backend && go test ./...
@@ -18,6 +18,9 @@ vet:
 web-build:
 	cd web && bun install --frozen-lockfile && bun run build
 
+extension-verify:
+	cd extension && bun install --frozen-lockfile && bun test && bun run build
+
 build:
 	mkdir -p build
 	cd backend && CGO_ENABLED=0 go build -o ../build/hnterminal .
@@ -28,7 +31,7 @@ compose-config:
 compose-build:
 	docker compose -f docker-compose.yml build
 
-verify: test vet web-build build compose-config
+verify: test vet web-build extension-verify build compose-config
 	cd backend && go mod verify
 
 smoke:

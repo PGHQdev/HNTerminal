@@ -12,7 +12,7 @@
   "externally_connectable": {
     "matches": [
       "http://localhost:5173/*",
-      "https://terminal.hnmax.app/*"
+      "https://hnterminal.com/*"
     ]
   },
   "browser_specific_settings": {

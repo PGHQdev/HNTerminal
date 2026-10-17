@@ -1,3 +1,9 @@
+## Testing policy
+
+- Do not add frontend tests unless very strictly needed to protect critical application logic; explain the concrete risk before making an exception.
+- Prefer TypeScript checks, production builds, and direct browser verification for frontend changes. The frontend test suites were deliberately removed.
+- Keep existing backend and extension security/write-operation tests. Add new tests only where critical controllers, models, libraries, utilities, or API responses justify them.
+
 ## Agent skills
 
 ### Issue tracker

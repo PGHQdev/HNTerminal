@@ -13,7 +13,7 @@ Only allowlisted SPA origins may message the extension. Configured in `src/allow
 | Origin | Purpose |
 |--------|---------|
 | `http://localhost:5173/*` | Local Vite dev |
-| `https://terminal.hnmax.app/*` | **Placeholder** — replace with your production HNTerminal origin before release |
+| `https://hnterminal.com/*` | Production HNTerminal |
 
 Never use `*` for messaging allowlist.
 
@@ -33,6 +33,21 @@ bun run build:firefox  # → dist/firefox/
 ```
 
 Build output is gitignored (`extension/dist/`).
+
+For Chromium external messaging, set `VITE_HN_WRITE_EXTENSION_ID` to the ID
+shown for the installed extension on `chrome://extensions` before starting
+or building the SPA. The value is baked into the frontend build; the final
+store ID must be configured on the deploy host before publishing that build.
+No store ID has been assigned here.
+
+Write controls currently remain disabled by `WRITE_FEATURE_ENABLED` in
+`web/src/hnWrite/client.ts`. Enable them only after the browser checks and
+store release are complete. When enabled without a connected extension,
+write actions fall back to native HN links.
+
+Firefox's SPA messaging path still needs browser-specific validation; a
+successful bundle build does not establish live write support. Keep store
+submission gated on the browser sign-off below.
 
 ## Sideload (dogfood)
 
@@ -59,7 +74,7 @@ Production goal: publish to both stores after dogfood passes on Chromium and Fir
 
 **Listing copy must include:**
 
-- Companion for [HNTerminal](https://terminal.hnmax.app) — enables in-app Hacker News writes from the SPA.
+- Companion for [HNTerminal](https://hnterminal.com) — enables in-app Hacker News writes from the SPA.
 - Uses your existing Hacker News site session in this browser; you log in on `news.ycombinator.com`, not in HNTerminal.
 - Does **not** send passwords, cookies, or session tokens to HNTerminal servers or the Go backend.
 
@@ -70,7 +85,7 @@ Production goal: publish to both stores after dogfood passes on Chromium and Fir
 
 **Pre-submission:**
 
-1. Replace the production placeholder origin in `src/allowlist.ts` and both manifests.
+1. Confirm `src/allowlist.ts` and both manifests allow only local dev and `https://hnterminal.com`; configure the SPA's `VITE_HN_WRITE_EXTENSION_ID` for the release.
 2. Bump `version` in `manifest.chrome.json` and `manifest.firefox.json`.
 3. Run [DOGSFOOD.md](./DOGSFOOD.md) on both browsers.
 4. Zip `dist/chrome/` (CWS) and `dist/firefox/` (AMO source upload).

@@ -68,7 +68,7 @@ trap - EXIT
 ln -s "releases/$sha" "$static_root/.current-$sha"
 mv -Tf "$static_root/.current-$sha" "$static_root/current"
 
-# Exercise the public deployment, including the Playwright browser smoke test.
-BASE_URL="$HNTERMINAL_PUBLIC_URL" HTTPS_SMOKE_URL="$HNTERMINAL_PUBLIC_URL" make smoke
+# Exercise public HTTP health, readiness, SPA, and section endpoints.
+BASE_URL="$HNTERMINAL_PUBLIC_URL" make smoke
 
 printf 'deployed %s\n' "$sha"

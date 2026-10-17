@@ -3,6 +3,7 @@ import {
   createMemo,
   createSignal,
   createEffect,
+  on,
   onCleanup,
   onMount,
   For,
@@ -273,8 +274,9 @@ export function App() {
     }
   };
 
-  createEffect(() => {
-    const key = section();
+  // Only a section change reloads the feed. Analytics reads below must not
+  // subscribe this effect to preferences and discard the reader's position.
+  createEffect(on(section, (key) => {
     const request = ++sectionRequest;
     setAccumulated([]);
     setLoadedPages(0);
@@ -298,7 +300,7 @@ export function App() {
       trackSectionView(props);
       trackPageView(props);
     }
-  });
+  }));
 
   const [topic, setTopic] = createSignal("");
   // Rendered rows plus, when a topic filter is on, where each one sits in the
