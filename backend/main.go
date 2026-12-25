@@ -153,7 +153,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		// CSP is handled by the edge Caddy config (deploy/shared-caddy/). Setting
+		// CSP is handled by the edge Caddy config. Setting
 		// it here too creates a dual-policy conflict: CSP requires ALL headers to
 		// be satisfied, so the backend's narrower policy would override the edge's
 		// broader one for every proxied response.
